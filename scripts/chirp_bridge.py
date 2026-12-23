@@ -1806,6 +1806,7 @@ def features_json(radio):
         ],
         "hasTuningStep": features.has_tuning_step,
         "hasNostepTuning": features.has_nostep_tuning,
+        "bankSize": getattr(radio, "NEWCHIRP_BANK_SIZE", None),
     }
 
 
@@ -3981,6 +3982,16 @@ def settings_payload(radio):
     }
 
 
+def load_base_image(radio, path):
+    """Load [path] into [radio] when it is an image of the same radio."""
+    if not path:
+        return
+    with open(path, "rb") as handle:
+        data = handle.read()
+    if type(radio).match_model(data, path):
+        radio.load_mmap(path)
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--source", required=True)
@@ -4030,6 +4041,7 @@ def main():
     settings_source = read_settings.add_mutually_exclusive_group(required=True)
     settings_source.add_argument("--image")
     settings_source.add_argument("--port")
+    read_settings.add_argument("--base-image")
     write_settings = sub.add_parser("write-settings")
     write_settings.add_argument("--model", required=True)
     write_settings.add_argument("--port", required=True)
@@ -4175,7 +4187,14 @@ def main():
                         print(json.dumps(settings_payload(radio)))
                         return
                     emit_read_ready(radio)
-                    radio.sync_in()
+                    # A driver that can read its settings alone skips the
+                    # channels. The last downloaded image keeps them.
+                    settings_only = getattr(radio, "sync_in_settings", None)
+                    if settings_only is None:
+                        radio.sync_in()
+                    else:
+                        load_base_image(radio, args.base_image)
+                        settings_only()
                     fd, image = tempfile.mkstemp(
                         prefix="newchirp-", suffix=".img"
                     )
@@ -4409,7 +4428,7 @@ def main():
                 emit_progress("Writing settings to the radio...", 0.12)
                 watchdog = start_write_watchdog()
                 try:
-                    radio.sync_out()
+                    getattr(radio, "sync_out_settings", radio.sync_out)()
                 finally:
                     watchdog.set()
                 emit_progress("Saving the updated image...", 0.99)
