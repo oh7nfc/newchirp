@@ -623,6 +623,7 @@ class _NewChirpHomeState extends State<NewChirpHome> {
   List<String> _columnOrder = [];
   final Map<String, double> _columnWidths = {};
   bool _showEmptySlots = false;
+  bool _hideUnusedColumns = false;
   bool _columnLayoutTouched = false;
   Future<void>? _fileSaveWarningLoad;
   bool _hideFileSaveWarning = false;
@@ -1695,6 +1696,7 @@ class _NewChirpHomeState extends State<NewChirpHome> {
         ..clear()
         ..addAll(layout.widths);
       _showEmptySlots = layout.showEmptySlots;
+      _hideUnusedColumns = layout.hideUnusedColumns;
     });
   }
 
@@ -1706,6 +1708,7 @@ class _NewChirpHomeState extends State<NewChirpHome> {
           order: _columnOrder,
           widths: Map.of(_columnWidths),
           showEmptySlots: _showEmptySlots,
+          hideUnusedColumns: _hideUnusedColumns,
         ),
       );
     } on FileSystemException {
@@ -2200,6 +2203,14 @@ class _NewChirpHomeState extends State<NewChirpHome> {
     setState(() {
       _columnLayoutTouched = true;
       _showEmptySlots = show;
+    });
+    unawaited(_saveColumnLayout());
+  }
+
+  void _setHideUnusedColumns(bool hide) {
+    setState(() {
+      _columnLayoutTouched = true;
+      _hideUnusedColumns = hide;
     });
     unawaited(_saveColumnLayout());
   }
@@ -7256,6 +7267,21 @@ class _NewChirpHomeState extends State<NewChirpHome> {
                                     Icons.filter_alt_off_outlined,
                                   ),
                                 ),
+                              const SizedBox(width: 4),
+                              IconButton(
+                                key: const ValueKey(
+                                  'hide-unused-columns-toggle',
+                                ),
+                                isSelected: _hideUnusedColumns,
+                                onPressed: () =>
+                                    _setHideUnusedColumns(!_hideUnusedColumns),
+                                tooltip: _hideUnusedColumns
+                                    ? 'Show all columns'
+                                    : 'Hide unused columns',
+                                visualDensity: VisualDensity.compact,
+                                icon: const Icon(Icons.view_column_outlined),
+                                selectedIcon: const Icon(Icons.view_column),
+                              ),
                             ] else ...[
                               if (selectedChannelCount > 1) ...[
                                 OutlinedButton.icon(
@@ -7333,6 +7359,21 @@ class _NewChirpHomeState extends State<NewChirpHome> {
                                   label: Text(context.l10n.clearFilters),
                                 ),
                               ],
+                              const SizedBox(width: 8),
+                              IconButton(
+                                key: const ValueKey(
+                                  'hide-unused-columns-toggle',
+                                ),
+                                isSelected: _hideUnusedColumns,
+                                onPressed: () =>
+                                    _setHideUnusedColumns(!_hideUnusedColumns),
+                                tooltip: _hideUnusedColumns
+                                    ? 'Show all columns'
+                                    : 'Hide unused columns',
+                                visualDensity: VisualDensity.compact,
+                                icon: const Icon(Icons.view_column_outlined),
+                                selectedIcon: const Icon(Icons.view_column),
+                              ),
                             ],
                             const SizedBox(width: 2),
                             _HelpButton(
@@ -7364,6 +7405,7 @@ class _NewChirpHomeState extends State<NewChirpHome> {
                             issuesForChannel: _channelIssues,
                             columnOrder: _columnOrder,
                             columnWidths: _columnWidths,
+                            hideUnusedColumns: _hideUnusedColumns,
                             onColumnOrderChanged: _setColumnOrder,
                             onColumnWidthChanged: _setColumnWidth,
                             filterValues: _columnFilters,
@@ -12694,6 +12736,15 @@ class _Metric extends StatelessWidget {
 
 enum _ChannelSelectionMode { replace, toggle, range }
 
+/// Cell texts that mean a channel has nothing set in a column.
+const _unusedColumnValues = {'', '—', 'None', 'Simplex'};
+const _alwaysShownColumns = {'#', 'NAME', 'RX FREQUENCY'};
+
+/// True when every cell of a column is blank, so the column can be hidden.
+/// A column with no cells at all is not unused: there is nothing to judge.
+bool columnIsUnused(Iterable<String> values) =>
+    values.isNotEmpty && values.every(_unusedColumnValues.contains);
+
 class _SelectAllChannelsIntent extends Intent {
   const _SelectAllChannelsIntent();
 }
@@ -12803,6 +12854,7 @@ class _ChannelTable extends StatefulWidget {
     required this.issuesForChannel,
     required this.columnOrder,
     required this.columnWidths,
+    required this.hideUnusedColumns,
     required this.onColumnOrderChanged,
     required this.onColumnWidthChanged,
     required this.filterValues,
@@ -12834,6 +12886,7 @@ class _ChannelTable extends StatefulWidget {
   final List<String> Function(RadioChannel) issuesForChannel;
   final List<String> columnOrder;
   final Map<String, double> columnWidths;
+  final bool hideUnusedColumns;
   final ValueChanged<List<String>> onColumnOrderChanged;
   final void Function(String id, double width) onColumnWidthChanged;
   final Map<String, String> filterValues;
@@ -13464,6 +13517,23 @@ class _ChannelTableState extends State<_ChannelTable> {
     return columns;
   }
 
+  List<_ChannelColumn> _visibleColumns() {
+    final columns = _columns();
+    if (!widget.hideUnusedColumns) return columns;
+    final used = widget.entries
+        .map((entry) => entry.value)
+        .where((channel) => !channel.cleared)
+        .toList();
+    return columns
+        .where(
+          (column) =>
+              _alwaysShownColumns.contains(column.id) ||
+              (widget.filterValues[column.id]?.trim().isNotEmpty ?? false) ||
+              !columnIsUnused(used.map(column.value)),
+        )
+        .toList();
+  }
+
   /// Moves a column to where it was dropped and reports the new order.
   void _moveColumn(
     String draggedId,
@@ -13471,7 +13541,8 @@ class _ChannelTableState extends State<_ChannelTable> {
     List<_ChannelColumn> columns,
   ) {
     if (draggedId == targetId) return;
-    final order = columns.map((column) => column.id).toList();
+    // Hidden columns keep their place in the saved order.
+    final order = _columns().map((column) => column.id).toList();
     order.remove(draggedId);
     final targetIndex = order.indexOf(targetId);
     order.insert(targetIndex < 0 ? order.length : targetIndex, draggedId);
@@ -13856,7 +13927,7 @@ class _ChannelTableState extends State<_ChannelTable> {
   @override
   Widget build(BuildContext context) {
     const dragHandleWidth = 30.0;
-    final columns = _columns();
+    final columns = _visibleColumns();
     final tableWidth =
         dragHandleWidth +
         columns.fold<double>(0, (sum, column) => sum + column.width);
