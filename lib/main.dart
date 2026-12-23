@@ -3166,11 +3166,16 @@ class _NewChirpHomeState extends State<NewChirpHome> {
       (isUnidenScanner(_model) ? unidenBankSize(_model) : null);
 
   /// First free memory slot within the radio's range, or null when full.
-  int? _nextChannelLocation() => RadioChannel.nextAvailableLocation(
-    _channels,
-    minimum: _capabilities?.memoryStart ?? 1,
-    maximum: _capabilities?.memoryEnd,
-  );
+  int? _nextChannelLocation() {
+    final ordinaryEnd = ordinaryChannelEnd(_model);
+    return RadioChannel.nextAvailableLocation(
+      ordinaryEnd == null
+          ? _channels
+          : _channels.where((channel) => channel.location <= ordinaryEnd),
+      minimum: _capabilities?.memoryStart ?? 1,
+      maximum: ordinaryEnd ?? _capabilities?.memoryEnd,
+    );
+  }
 
   /// Problems that would stop [channel] being written to the selected radio.
   List<String> _channelIssues(RadioChannel channel) => channel.validate(
@@ -3196,6 +3201,20 @@ class _NewChirpHomeState extends State<NewChirpHome> {
       _selectionAnchorLocation = channel.location;
     });
     await _showChannelEditorAtLocation(channel.location);
+  }
+
+  void _showFmGroupMoveNotice() {
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        const SnackBar(
+          content: Text(
+            'FM presets (501 to 530) and channels 1 to 500 cannot trade '
+            'places. Copy the frequency and name instead.',
+          ),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
   }
 
   /// Channels whose names are longer than the radio allows (they would be cut).
@@ -3356,6 +3375,15 @@ class _NewChirpHomeState extends State<NewChirpHome> {
       return;
     }
 
+    if (!sameSlotGroup(
+      _model,
+      _channels[fromIndex].location,
+      _channels[toIndex].location,
+    )) {
+      _showFmGroupMoveNotice();
+      return;
+    }
+
     final slots = _channels.map((channel) => channel.location).toList();
     final representedSlots = slots.toSet();
     final deletedSlots = _clearedLocations
@@ -3419,6 +3447,10 @@ class _NewChirpHomeState extends State<NewChirpHome> {
     final moved = _channels[fromIndex];
     final previousLocation = moved.location;
     if (previousLocation == targetLocation) return;
+    if (!sameSlotGroup(_model, previousLocation, targetLocation)) {
+      _showFmGroupMoveNotice();
+      return;
+    }
 
     _recordHistory();
     setState(() {
@@ -3477,6 +3509,7 @@ class _NewChirpHomeState extends State<NewChirpHome> {
       return;
     }
     final maximum = slotGroupEnd(
+      _model,
       location,
       _capabilities?.memoryEnd,
       bankSize: _slotBankSize,
@@ -3490,6 +3523,7 @@ class _NewChirpHomeState extends State<NewChirpHome> {
               !(_slotBankSize != null && channel.cleared) &&
               channel.location >= maximum &&
               slotGroupEnd(
+                    _model,
                     channel.location,
                     _capabilities?.memoryEnd,
                     bankSize: _slotBankSize,
@@ -3590,7 +3624,7 @@ class _NewChirpHomeState extends State<NewChirpHome> {
     final selectedChannel = _current;
     final shiftEnd =
         _bankRangeAt(location)?.end ??
-        slotGroupEnd( location, null, bankSize: _slotBankSize);
+        slotGroupEnd(_model, location, null, bankSize: _slotBankSize);
     _recordHistory();
     setState(() {
       final shiftedClears = clearedLocationsAfterEmptySlotRemoval(
@@ -4258,6 +4292,16 @@ class _NewChirpHomeState extends State<NewChirpHome> {
     final midland = showsMidlandChannelNumbers(_model);
     final gm32 = isBaofengGm32(_model);
     final specializedReceive = midland || gm32;
+    if (isUnidenFmPreset(_model, location)) {
+      // An FM preset starts inside 87.3-107.9 MHz, the only range it takes.
+      return RadioChannel(
+        location: location,
+        name: 'NEW ${channelNumberLabel(_model, location)}',
+        frequency: 87.5,
+        duplex: '',
+        offset: 0,
+      );
+    }
     final receiveOnly = specializedReceive || isUnidenScanner(_model);
     return RadioChannel(
       location: location,
@@ -4266,16 +4310,19 @@ class _NewChirpHomeState extends State<NewChirpHome> {
       duplex: '',
       offset: receiveOnly ? 0 : 0.6,
       mode: defaultChannelMode(_capabilities?.modes ?? const []),
-      extras: _extrasForNewChannel(),
+      extras: _extrasForNewChannel(location),
     );
   }
 
-  /// Radio-specific settings (such as the scanner's delay) only come with a
+  /// Radio-specific settings (such as the UBC370CLT delay) only come with a
   /// channel read from the radio, so a new channel copies the fields of an
-  /// existing one.
-  List<ChannelExtraField> _extrasForNewChannel() {
+  /// existing one that belongs to the same slot group.
+  List<ChannelExtraField> _extrasForNewChannel(int location) {
     for (final channel in _activeChannels) {
-      if (channel.extras.isEmpty) continue;
+      if (channel.extras.isEmpty ||
+          !sameSlotGroup(_model, channel.location, location)) {
+        continue;
+      }
       return [
         for (final field in channel.extras)
           ChannelExtraField(
@@ -4295,8 +4342,11 @@ class _NewChirpHomeState extends State<NewChirpHome> {
   /// Slot after the last channel, or null when that is past the radio's last slot.
   int? _endInsertionLocation() {
     final minimum = _capabilities?.memoryStart ?? 1;
-    final maximum = _capabilities?.memoryEnd;
-    final active = _activeChannels;
+    final ordinaryEnd = ordinaryChannelEnd(_model);
+    final maximum = ordinaryEnd ?? _capabilities?.memoryEnd;
+    final active = ordinaryEnd == null
+        ? _activeChannels
+        : _activeChannels.where((channel) => channel.location <= ordinaryEnd);
     final location = active.isEmpty
         ? minimum
         : active
@@ -4378,11 +4428,13 @@ class _NewChirpHomeState extends State<NewChirpHome> {
     final minimum = memoryStart == null
         ? null
         : slotGroupStart(
+            _model,
             location,
             memoryStart,
             bankSize: _slotBankSize,
           );
     final maximum = slotGroupEnd(
+      _model,
       location,
       _capabilities?.memoryEnd,
       bankSize: _slotBankSize,
@@ -13225,8 +13277,10 @@ class _ChannelTableState extends State<_ChannelTable> {
             ? 'Midland channel number. Repeater rows are labeled RPTR.'
             : isUnidenScanner(widget.radioModel)
             ? 'Bank and channel: B3-07 is bank 3, channel 7 (10 banks of '
-                  '${unidenBankSize(widget.radioModel)}). The number in '
-                  'parentheses is the channel number stored in the scanner.'
+                  '${unidenBankSize(widget.radioModel)}). '
+                  'On the UBC370CLT FM1-01 to FM3-10 are the FM presets. The '
+                  'number in parentheses is the channel number stored in the '
+                  'scanner.'
             : 'Memory channel number or slot stored in the radio.',
       ),
       if (widget.bankLabels.isNotEmpty)
@@ -13320,7 +13374,10 @@ class _ChannelTableState extends State<_ChannelTable> {
         'MODE',
         68,
         (channel) => channel.mode,
-        help: context.l10n.helpMode,
+        help: widget.capabilities?.modeReadOnly ?? false
+            ? 'Shown for information only: this radio stores no mode per '
+                  'channel.'
+            : context.l10n.helpMode,
       ),
       if (showStep)
         _ChannelColumn(
@@ -14405,7 +14462,13 @@ class _ChannelEditor extends StatelessWidget {
                             showsMidlandChannelNumbers(radioModel) ||
                                 isUnidenScanner(radioModel)
                             ? _TextField(
-                                label: isUnidenScanner(radioModel)
+                                label:
+                                    isUnidenFmPreset(
+                                      radioModel,
+                                      channel.location,
+                                    )
+                                    ? 'FM preset'
+                                    : isUnidenScanner(radioModel)
                                     ? 'Bank / channel'
                                     : context.l10n.fieldChannel,
                                 value: channelNumberLabel(
@@ -14666,6 +14729,11 @@ class _ChannelEditor extends StatelessWidget {
                       child: _ChoiceField(
                         key: narrowLow ? const ValueKey('gm32-mode-nfm') : null,
                         label: context.l10n.fieldMode,
+                        enabled: !(capabilities?.modeReadOnly ?? false),
+                        documentation: (capabilities?.modeReadOnly ?? false)
+                            ? 'This radio stores no mode per channel. The mode '
+                                  'is shown for information only.'
+                            : null,
                         value: channel.mode,
                         choices: narrowLow
                             ? const {'NFM': 'NFM'}

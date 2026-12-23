@@ -273,6 +273,7 @@ class RadioCapabilities {
     required this.validBands,
     required this.hasTuningStep,
     this.hasNostepTuning = false,
+    this.modeReadOnly = false,
     this.bankSize,
   });
 
@@ -299,6 +300,9 @@ class RadioCapabilities {
   /// Steps a channel frequency must fit, or empty when any frequency can be
   /// stored. Matches CHIRP's `validate_memory`.
   List<double> get frequencyGridSteps => hasNostepTuning ? const [] : steps;
+
+  /// The radio stores no mode per channel, so the mode column is informative.
+  final bool modeReadOnly;
 
   /// Channels per bank when slot shifting must stay inside a bank, else null.
   final int? bankSize;
@@ -343,6 +347,7 @@ class RadioCapabilities {
           .toList(),
       hasTuningStep: json['hasTuningStep'] as bool? ?? true,
       hasNostepTuning: json['hasNostepTuning'] as bool? ?? false,
+      modeReadOnly: json['modeReadOnly'] as bool? ?? false,
       bankSize: json['bankSize'] as int?,
     );
   }

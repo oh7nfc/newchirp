@@ -1806,6 +1806,7 @@ def features_json(radio):
         ],
         "hasTuningStep": features.has_tuning_step,
         "hasNostepTuning": features.has_nostep_tuning,
+        "modeReadOnly": bool(getattr(radio, "NEWCHIRP_MODE_READ_ONLY", False)),
         "bankSize": getattr(radio, "NEWCHIRP_BANK_SIZE", None),
     }
 
