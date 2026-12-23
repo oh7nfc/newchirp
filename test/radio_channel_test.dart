@@ -407,18 +407,41 @@ void main() {
     expect(longName.validate(maximumNameLength: 30), isEmpty);
   });
 
+  test('UBC370CLT FM presets are labeled by bank', () {
+    expect(channelNumberLabel(unidenUbc370cltModel, 1), 'B1-01 (1)');
+    expect(channelNumberLabel(unidenUbc370cltModel, 50), 'B1-50 (50)');
+    expect(channelNumberLabel(unidenUbc370cltModel, 51), 'B2-01 (51)');
+    expect(channelNumberLabel(unidenUbc370cltModel, 123), 'B3-23 (123)');
+    expect(channelNumberLabel(unidenUbc370cltModel, 500), 'B10-50 (500)');
+    expect(channelNumberLabel(unidenUbc370cltModel, 501), 'FM1-01 (501)');
+    expect(channelNumberLabel(unidenUbc370cltModel, 510), 'FM1-10 (510)');
+    expect(channelNumberLabel(unidenUbc370cltModel, 511), 'FM2-01 (511)');
+    expect(channelNumberLabel(unidenUbc370cltModel, 530), 'FM3-10 (530)');
+    expect(channelNumberLabel('Yaesu_FTM-150R', 505), '505');
+  });
+
   test('Uniden slot groups stop at bank borders', () {
-    expect(slotGroupEnd(10, 1000, bankSize: 100), 100);
-    expect(slotGroupEnd(100, 1000, bankSize: 100), 100);
-    expect(slotGroupEnd(101, 1000, bankSize: 100), 200);
-    expect(slotGroupStart(175, 1, bankSize: 100), 101);
-    expect(slotGroupStart(5, 1, bankSize: 100), 1);
-    expect(slotGroupEnd(10, 999), 999);
+    const model = unidenUbc370cltModel;
+    expect(ordinaryChannelEnd(model), 500);
+    expect(ordinaryChannelEnd('Yaesu_FTM-150R'), isNull);
+    expect(slotGroupEnd(model, 10, 530, bankSize: 50), 50);
+    expect(slotGroupEnd(model, 50, 530, bankSize: 50), 50);
+    expect(slotGroupEnd(model, 51, 530, bankSize: 50), 100);
+    expect(slotGroupEnd(model, 500, 530, bankSize: 50), 500);
+    expect(slotGroupEnd(model, 501, 530, bankSize: 50), 510);
+    expect(slotGroupEnd(model, 511, 530, bankSize: 50), 520);
+    expect(slotGroupStart(model, 505, 1, bankSize: 50), 501);
+    expect(slotGroupStart(model, 5, 1, bankSize: 50), 1);
+    expect(slotGroupStart(model, 75, 1, bankSize: 50), 51);
+    expect(slotGroupEnd('Yaesu_FTM-150R', 10, 999), 999);
+    expect(sameSlotGroup(model, 500, 501), isFalse);
+    expect(sameSlotGroup(model, 501, 530), isTrue);
+    expect(sameSlotGroup(model, 1, 500), isTrue);
   });
 
   test('removing an empty slot leaves the next bank where it is', () {
     final channels = [
-      for (final location in [1, 3, 101])
+      for (final location in [1, 3, 51])
         RadioChannel(location: location, name: 'C$location', frequency: 145),
     ];
 
@@ -426,17 +449,29 @@ void main() {
       channels: channels,
       clearedLocations: const {},
       location: 2,
-      rangeEnd: slotGroupEnd(2, null, bankSize: 100),
+      rangeEnd: slotGroupEnd(unidenUbc370cltModel, 2, null, bankSize: 50),
     );
 
     expect(cleared, {3});
+  });
+
+  test('FM presets take 87.3-107.9 MHz only', () {
+    RadioChannel at(int location, double mhz) =>
+        RadioChannel(location: location, name: 'T', frequency: mhz);
+    List<String> issues(RadioChannel channel) =>
+        channel.validate(radioModel: unidenUbc370cltModel);
+
+    expect(issues(at(501, 98.0)), isEmpty);
+    expect(issues(at(501, 145.0)).single, contains('FM presets'));
+    expect(issues(at(530, 87.3)), isEmpty);
+    expect(issues(at(1, 145.0)), isEmpty);
   });
 
   test('UBCD260DN channels show bank, channel and stored number', () {
     expect(channelNumberLabel(unidenUbcd260dnModel, 1), 'B1-01 (1)');
     expect(channelNumberLabel(unidenUbcd260dnModel, 207), 'B3-07 (207)');
     expect(channelNumberLabel(unidenUbcd260dnModel, 1000), 'B10-100 (1000)');
-    expect(channelNumberLabel('Yaesu_FTM-150R', 505), '505');
+    expect(channelNumberLabel(unidenUbc370cltModel, 123), 'B3-23 (123)');
   });
 
   test('frequency validation names the nearest supported tuning step', () {
