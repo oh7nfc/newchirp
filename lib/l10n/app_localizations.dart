@@ -4205,7 +4205,7 @@ abstract class AppLocalizations {
   /// No description provided for @rowEditTooltip.
   ///
   /// In en, this message translates to:
-  /// **'Double-click to edit channel. F2 or Enter edits the name in the row; right-click to set power, mode and more.'**
+  /// **'Double-click or Enter to edit channel. F2 edits the name in the row; right-click to set power, mode and more.'**
   String get rowEditTooltip;
 
   /// No description provided for @sortChannels.
