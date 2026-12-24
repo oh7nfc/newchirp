@@ -289,6 +289,19 @@ void main() {
     expect(find.text('Channel details'), findsOneWidget);
   });
 
+  testWidgets('Enter opens the channel form for the selected row', (
+    tester,
+  ) async {
+    await _openRadioImage(tester);
+    await tester.tap(find.text('CH2'));
+    await tester.pump(const Duration(milliseconds: 400));
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    expect(find.text('Channel details'), findsOneWidget);
+    expect(find.byKey(const ValueKey('inline-edit-2-NAME')), findsNothing);
+  });
+
   testWidgets('frequency typed in the row uses the radio band limits', (
     tester,
   ) async {
