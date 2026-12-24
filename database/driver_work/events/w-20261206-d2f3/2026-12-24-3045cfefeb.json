@@ -1,0 +1,9 @@
+{
+  "created_at": "2026-12-24 11:30:01",
+  "details": "",
+  "event_type": "fix",
+  "external_ref": "desktop:test/channel_table_inline_edit_test.dart",
+  "item": "w-20261206-d2f3",
+  "occurred_at": "2026-12-24",
+  "summary": "Channel table: Clear filters now also empties the filter boxes. Offline widget test."
+}

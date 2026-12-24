@@ -2617,7 +2617,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get rowEditTooltip =>
-      'Double-cliquez ou appuyez sur Entrée pour modifier le canal. F2 modifie le nom dans la ligne ; clic droit pour définir la puissance, le mode et plus.';
+      'Double-cliquez ou appuyez sur Entrée pour modifier le canal. F2 modifie dans la ligne et Tab passe au champ suivant ; clic droit pour définir la puissance, le mode et plus.';
 
   @override
   String get sortChannels => 'Trier les canaux';
