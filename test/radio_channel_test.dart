@@ -420,6 +420,12 @@ void main() {
     expect(channelNumberLabel('Yaesu_FTM-150R', 505), '505');
   });
 
+  test('Uniden scanners do not shift slots', () {
+    expect(supportsSlotShifting(unidenUbcd260dnModel), isFalse);
+    expect(supportsSlotShifting(unidenUbc370cltModel), isFalse);
+    expect(supportsSlotShifting('Yaesu_FTM-150R'), isTrue);
+  });
+
   test('Uniden slot groups stop at bank borders', () {
     const model = unidenUbc370cltModel;
     expect(ordinaryChannelEnd(model), 500);
