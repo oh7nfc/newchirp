@@ -9,6 +9,8 @@ import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:newchirp/l10n/app_localizations.dart';
 import 'package:newchirp/main.dart';
+import 'package:newchirp/services/radio_selection_store.dart';
+import 'package:newchirp/services/radio_image_store.dart';
 import 'package:newchirp/services/tab_session_store.dart';
 import 'package:newchirp/services/app_language.dart';
 import 'package:newchirp/models/radio_channel.dart';
@@ -37,6 +39,16 @@ NewChirpApp testApp({
 }) {
   final id = _layoutTest++;
   return NewChirpApp(
+    // Temporary files here too: the default stores are the user's own, and a
+    // remembered radio there changes what the app does at startup.
+    radioSelectionStore: RadioSelectionStore(
+      path: '${Directory.systemTemp.path}/newchirp-widget-radio-$pid-$id.json',
+    ),
+    radioImageStore: RadioImageStore(
+      rootDirectory: Directory(
+        '${Directory.systemTemp.path}/newchirp-widget-images-$pid-$id',
+      ),
+    ),
     tabSessionStore:
         tabSessionStore ??
         TabSessionStore(
