@@ -284,6 +284,11 @@ int? _slotGroupSize(String? model, int location, int? bankSize) {
   return isUnidenFmPreset(model, location) ? 10 : bankSize;
 }
 
+/// Whether empty slots may be inserted and removed, which renumbers the
+/// channels after them. The Uniden scanners keep channels at fixed numbers
+/// in their banks, so they do not offer it.
+bool supportsSlotShifting(String? model) => !isUnidenScanner(model);
+
 /// First location of the slot group that holds [location].
 int slotGroupStart(
   String? model,
