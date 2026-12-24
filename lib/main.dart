@@ -23,6 +23,7 @@ import 'models/gm32_channel.dart';
 import 'models/marine_channels.dart';
 import 'models/radio_channel.dart';
 import 'models/radio_mapping.dart';
+import 'models/radio_reference.dart' hide standardCtcssTones;
 import 'models/repeater_regions.dart';
 import 'models/repeater_search.dart';
 import 'services/channel_file_types.dart';
@@ -52,6 +53,7 @@ import 'widgets/error_report_dialog.dart';
 import 'widgets/marine_template_dialog.dart';
 import 'widgets/radio_model_picker.dart';
 import 'widgets/radio_mapping_dialog.dart';
+import 'widgets/reference_page.dart';
 
 const _menuChannel = MethodChannel('newchirp/menu');
 
@@ -623,6 +625,7 @@ class _NewChirpHomeState extends State<NewChirpHome> {
   List<String> _columnOrder = [];
   final Map<String, double> _columnWidths = {};
   bool _showEmptySlots = false;
+  int _referenceTab = 0;
   bool _columnLayoutTouched = false;
   Future<void>? _fileSaveWarningLoad;
   bool _hideFileSaveWarning = false;
@@ -5709,19 +5712,22 @@ class _NewChirpHomeState extends State<NewChirpHome> {
                                     _page == 2 || _page == 3 || _page == 4,
                                 minimalTitle: switch (_page) {
                                   2 => context.l10n.navAbout,
-                                  3 => context.l10n.freqRefTitle,
+                                  3 =>
+                                    _referenceSection?.title ??
+                                        context.l10n.freqRefTitle,
                                   _ => context.l10n.navRadioSettings,
                                 },
                                 minimalSubtitle: switch (_page) {
                                   2 => context.l10n.aboutSubtitle,
                                   3 =>
-                                    _frequencyReferenceIndex < 0
-                                        ? context.l10n.freqRefUsSubtitle
-                                        : internationalFrequencyReferencePlans[_frequencyReferenceIndex]
-                                              .subtitle,
+                                    _referenceSection?.subtitle ??
+                                        (_frequencyReferenceIndex < 0
+                                            ? context.l10n.freqRefUsSubtitle
+                                            : internationalFrequencyReferencePlans[_frequencyReferenceIndex]
+                                                  .subtitle),
                                   _ => context.l10n.settingsSubtitle,
                                 },
-                                showPrint: _page == 3,
+                                showPrint: _page == 3 && _referenceTab == 0,
                                 onPrint: _printFrequencyReference,
                                 onNewTab: _tabsLocked ? null : () => _newTab(),
                               ),
@@ -6678,6 +6684,62 @@ class _NewChirpHomeState extends State<NewChirpHome> {
     return confirmed == true;
   }
 
+  Future<void> _showAttentionList() async {
+    final problems = [
+      for (final channel in _activeChannels)
+        if (_channelIssues(channel).isNotEmpty)
+          (channel: channel, issues: _channelIssues(channel)),
+    ];
+    if (problems.isEmpty || !mounted) return;
+    final location = await showDialog<int>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(
+          problems.length == 1
+              ? '1 channel needs attention'
+              : '${problems.length} channels need attention',
+        ),
+        content: SizedBox(
+          width: 480,
+          child: ListView(
+            shrinkWrap: true,
+            children: [
+              for (final problem in problems)
+                ListTile(
+                  key: ValueKey('attention-${problem.channel.location}'),
+                  leading: const Icon(Icons.error_outline),
+                  title: Text(
+                    channelNumberLabel(_model, problem.channel.location) +
+                        (problem.channel.name.isEmpty
+                            ? ''
+                            : '  ${problem.channel.name}'),
+                  ),
+                  subtitle: Text(problem.issues.join('\n')),
+                  onTap: () =>
+                      Navigator.of(context).pop(problem.channel.location),
+                ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(),
+            child: const Text('Close'),
+          ),
+        ],
+      ),
+    );
+    if (location == null || !mounted) return;
+    final index = _channels.indexWhere(
+      (channel) => channel.location == location,
+    );
+    if (index >= 0) setState(() => _selected = index);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _channelTableKey.currentState?.revealSelectedChannel();
+    });
+    unawaited(_showChannelEditorAtLocation(location));
+  }
+
   /// Restores whether the library metrics panel was collapsed.
   Future<void> _loadLibraryMetricsCollapsed() async {
     final collapsed = await _libraryMetricsStore.isCollapsed();
@@ -6761,6 +6823,10 @@ class _NewChirpHomeState extends State<NewChirpHome> {
                 const SizedBox(width: 12),
                 _Metric(
                   label: context.l10n.metricAttention,
+                  onTap: invalid == 0
+                      ? null
+                      : () => unawaited(_showAttentionList()),
+                  tooltip: 'Show which channels need attention',
                   value: '$invalid',
                   icon: invalid == 0
                       ? Icons.check_circle_outline
@@ -7583,8 +7649,15 @@ class _NewChirpHomeState extends State<NewChirpHome> {
     }
   }
 
+  /// The extra reference tab that is selected, or null on a channel plan.
+  ReferenceSection? get _referenceSection =>
+      _referenceTab >= 1 && _referenceTab <= referenceSections.length
+      ? referenceSections[_referenceTab - 1]
+      : null;
+
   /// Frequency Reference page: plan picker plus the US or international chart.
   Widget _buildFrequencyReference() {
+    final section = _referenceSection;
     final plan = _frequencyReferenceIndex < 0
         ? null
         : internationalFrequencyReferencePlans[_frequencyReferenceIndex];
@@ -7598,9 +7671,11 @@ class _NewChirpHomeState extends State<NewChirpHome> {
             children: [
               ChoiceChip(
                 key: const ValueKey('frequency-plan-us'),
-                selected: plan == null,
-                onSelected: (_) =>
-                    setState(() => _frequencyReferenceIndex = -1),
+                selected: section == null && plan == null,
+                onSelected: (_) => setState(() {
+                  _referenceTab = 0;
+                  _frequencyReferenceIndex = -1;
+                }),
                 avatar: const Icon(Icons.public, size: 17),
                 label: Text(context.l10n.uiUsFrsGmrs),
               ),
@@ -7613,18 +7688,33 @@ class _NewChirpHomeState extends State<NewChirpHome> {
                   key: ValueKey(
                     'frequency-plan-${internationalFrequencyReferencePlans[index].id}',
                   ),
-                  selected: _frequencyReferenceIndex == index,
-                  onSelected: (_) =>
-                      setState(() => _frequencyReferenceIndex = index),
+                  selected:
+                      section == null && _frequencyReferenceIndex == index,
+                  onSelected: (_) => setState(() {
+                    _referenceTab = 0;
+                    _frequencyReferenceIndex = index;
+                  }),
                   label: Text(
                     internationalFrequencyReferencePlans[index].title,
                   ),
+                ),
+              for (var i = 0; i < referenceSections.length; i++)
+                ChoiceChip(
+                  key: ValueKey('reference-tab-${referenceSections[i].id}'),
+                  selected: _referenceTab == i + 1,
+                  onSelected: (_) => setState(() => _referenceTab = i + 1),
+                  label: Text(referenceSections[i].label),
                 ),
             ],
           ),
         ),
         Expanded(
-          child: plan == null
+          child: section != null
+              ? ReferencePage(
+                  key: ValueKey('reference-page-${section.id}'),
+                  section: section,
+                )
+              : plan == null
               ? _buildUsFrequencyReference()
               : _buildInternationalFrequencyReference(plan),
         ),
@@ -12493,54 +12583,74 @@ class _WelcomeAction extends StatelessWidget {
 }
 
 class _Metric extends StatelessWidget {
-  const _Metric({required this.label, required this.value, required this.icon});
+  const _Metric({
+    required this.label,
+    required this.value,
+    required this.icon,
+    this.onTap,
+    this.tooltip,
+  });
   final String label;
   final String value;
   final IconData icon;
+  final VoidCallback? onTap;
+  final String? tooltip;
 
   /// One number-and-label card in the library metrics row.
   @override
   Widget build(BuildContext context) => Expanded(
     child: Card(
-      child: Padding(
-        padding: const EdgeInsets.all(15),
-        child: Row(
-          children: [
-            Container(
-              width: 38,
-              height: 38,
-              decoration: BoxDecoration(
-                color: const Color(0xFFEAF4EF),
-                borderRadius: BorderRadius.circular(9),
+      clipBehavior: Clip.antiAlias,
+      child: _tappable(
+        Padding(
+          padding: const EdgeInsets.all(15),
+          child: Row(
+            children: [
+              Container(
+                width: 38,
+                height: 38,
+                decoration: BoxDecoration(
+                  color: const Color(0xFFEAF4EF),
+                  borderRadius: BorderRadius.circular(9),
+                ),
+                child: Icon(icon, color: const Color(0xFF1F7455), size: 20),
               ),
-              child: Icon(icon, color: const Color(0xFF1F7455), size: 20),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    value,
-                    style: const TextStyle(
-                      fontSize: 20,
-                      fontWeight: FontWeight.w700,
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      value,
+                      style: const TextStyle(
+                        fontSize: 20,
+                        fontWeight: FontWeight.w700,
+                      ),
                     ),
-                  ),
-                  Text(
-                    label,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(color: Colors.black54, fontSize: 12),
-                  ),
-                ],
+                    Text(
+                      label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: Colors.black54,
+                        fontSize: 12,
+                      ),
+                    ),
+                  ],
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     ),
   );
+
+  Widget _tappable(Widget child) {
+    if (onTap == null) return child;
+    final tapped = InkWell(onTap: onTap, child: child);
+    return tooltip == null ? tapped : Tooltip(message: tooltip!, child: tapped);
+  }
 }
 
 enum _ChannelSelectionMode { replace, toggle, range }
