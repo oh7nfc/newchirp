@@ -250,14 +250,39 @@ Set<int> clearedLocationsAfterEmptySlotRemoval({
   return shifted;
 }
 
+/// CHIRP id for the experimental Uniden UBC370CLT driver.
+const unidenUbc370cltModel = 'Uniden_UBC370CLT';
+
 /// CHIRP id for the experimental Uniden UBCD260DN driver.
 const unidenUbcd260dnModel = 'Uniden_UBCD260DN';
 
 /// The Uniden scanners whose channels are shown as bank and channel.
-bool isUnidenScanner(String? model) => model == unidenUbcd260dnModel;
+bool isUnidenScanner(String? model) =>
+    model == unidenUbc370cltModel || model == unidenUbcd260dnModel;
 
-/// Channels per bank: the UBCD260DN has 10 banks of 100.
-int unidenBankSize(String? model) => 100;
+/// Channels per bank: the UBC370CLT has 10 banks of 50, the UBCD260DN 10 of 100.
+int unidenBankSize(String? model) =>
+    model == unidenUbcd260dnModel ? 100 : 50;
+
+bool _withinMhz(double frequency, double low, double high) =>
+    frequency >= low - 0.0000005 && frequency <= high + 0.0000005;
+
+/// The UBC370CLT driver exposes its 30 FM presets as locations 501 to 530:
+/// FM1 is 501-510, FM2 is 511-520 and FM3 is 521-530.
+bool isUnidenFmPreset(String? model, int location) =>
+    model == unidenUbc370cltModel && location >= 501 && location <= 530;
+
+/// Last location of the ordinary channels when later locations are a separate
+/// group (the UBC370CLT's FM presets). Null when the radio has one group.
+int? ordinaryChannelEnd(String? model) =>
+    model == unidenUbc370cltModel ? 500 : null;
+
+/// Slots per group that inserting or removing a slot stays inside: a bank of
+/// ordinary channels, or one bank of 10 FM presets. Null for other radios.
+int? _slotGroupSize(String? model, int location, int? bankSize) {
+  if (bankSize == null) return null;
+  return isUnidenFmPreset(model, location) ? 10 : bankSize;
+}
 
 /// Whether empty slots may be inserted and removed, which renumbers the
 /// channels after them. The Uniden scanners keep channels at fixed numbers
@@ -265,18 +290,31 @@ int unidenBankSize(String? model) => 100;
 bool supportsSlotShifting(String? model) => !isUnidenScanner(model);
 
 /// First location of the slot group that holds [location].
-int slotGroupStart(int location, int memoryStart, {int? bankSize}) =>
-    bankSize == null
-    ? memoryStart
-    : (location - 1) ~/ bankSize * bankSize + 1;
+int slotGroupStart(
+  String? model,
+  int location,
+  int memoryStart, {
+  int? bankSize,
+}) {
+  final size = _slotGroupSize(model, location, bankSize);
+  return size == null ? memoryStart : (location - 1) ~/ size * size + 1;
+}
 
 /// Last location of the slot group that holds [location]. Inserting or
 /// removing a slot shifts channels only up to here, so they never cross a
 /// bank border.
-int? slotGroupEnd(int location, int? memoryEnd, {int? bankSize}) =>
-    bankSize == null
-    ? memoryEnd
-    : ((location - 1) ~/ bankSize + 1) * bankSize;
+int? slotGroupEnd(
+  String? model,
+  int location,
+  int? memoryEnd, {
+  int? bankSize,
+}) {
+  final size = _slotGroupSize(model, location, bankSize);
+  return size == null ? memoryEnd : ((location - 1) ~/ size + 1) * size;
+}
+
+bool sameSlotGroup(String? model, int first, int second) =>
+    isUnidenFmPreset(model, first) == isUnidenFmPreset(model, second);
 
 /// CHIRP id for the hardware-tested Midland MXT295 driver.
 const midlandMxt295Model = 'Midland_MXT295';
@@ -305,8 +343,12 @@ bool? frequencyFilterMatches(double mhz, String typed) {
 }
 
 String channelNumberLabel(String? model, int location) {
+  if (isUnidenFmPreset(model, location)) {
+    final index = location - 501;
+    return 'FM${index ~/ 10 + 1}-${(index % 10 + 1).toString().padLeft(2, '0')} ($location)';
+  }
   if (isUnidenScanner(model) && location >= 1 &&
-      location <= 1000) {
+      location <= (model == unidenUbcd260dnModel ? 1000 : 500)) {
     // B3-07 is bank 3, channel 7. The number in parentheses is the channel
     // number the scanner stores.
     final index = location - 1;
@@ -878,6 +920,10 @@ class RadioChannel {
     }
     if (frequency <= 0 || frequency > 1300) {
       issues.add('Frequency must be between 0 and 1300 MHz.');
+    } else if (isUnidenFmPreset(radioModel, location)) {
+      if (!_withinMhz(frequency, 87.3, 107.9)) {
+        issues.add('FM presets cover 87.3 to 107.9 MHz.');
+      }
     }
     if (!const ['', '+', '-', 'split', 'off'].contains(duplex)) {
       issues.add('Duplex value is not supported.');

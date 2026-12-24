@@ -109,6 +109,7 @@ Last updated: 2026-12-17
 | Wouxun KG-689E / KG-699E | `drivers/newchirp_wouxun_kg689e.py` | Wouxun KG669V clone serial, 9600 8N1, DTR on (OEM CPS) | 128 channels + names, CPS block plan, replay-tested | CPS write spans with radio-limit check, replay-tested | Preserved, not decoded | Experimental; no hardware |
 | Wouxun KG-905G Plus | `drivers/newchirp_kg905g.py` | Wouxun clone serial, 19200 8N1, DTR on, RTS on | Yes, offline-tested | Yes, offline-tested | Hidden | Experimental |
 | Wouxun KG-Q10H | `drivers/newchirp_kgq10h.py` | Wouxun encrypted clone serial, 115200 8N1, DTR on, RTS on | Yes, offline-tested | Yes, offline-tested | Hidden | Experimental |
+| Uniden UBC370CLT | `drivers/newchirp_ubc370clt.py` | USB serial text protocol, 115200 8N1 | Yes, 500 channels + 30 FM presets | Yes, changed entries only, read back | Hidden | Experimental |
 | Uniden UBCD260DN / UBCD160DN | `drivers/newchirp_ubcd260dn.py` | USB serial text protocol, 115200 8N1 | Yes, 1000 channels + settings | Yes, changed channels and settings only | Scanner group | Experimental |
 | Icom IC-F50V / IC-F60V | `drivers/newchirp_icom_f50v_capture.py` | Icom clone serial, 9600, model ID learned from the radio | Channel names and RX/TX from the image's section directory; tones and options not shown | Never | None | Experimental; read-only; one owner capture (Web Programmer) |
 | Icom IC-F50V / IC-F60V (capture) | `drivers/newchirp_icom_f50v_capture.py` | Icom clone serial, 9600, model ID learned from the radio | Raw memory capture only, no channels decoded | Never | None | Experimental capture tool |
@@ -4911,6 +4912,60 @@ Every NewChirp-maintained driver must record:
 - Website catalog status
 
 Do not claim released or hardware-tested status from synthetic tests alone.
+
+### Uniden UBC370CLT
+
+- Maintained driver: `drivers/newchirp_ubc370clt.py`
+- Protocol notes: `docs/PROTOCOL_370.md` in the standalone `bcd260dn-programmer`
+  repository (UBC370CLT programmer), probed on a physical unit, firmware 1.01.06
+- Evidence: BuTel ARC370 static analysis plus live probing on COM5; no ARC370
+  traffic capture. No proprietary artifact is bundled.
+- Transport: scanner USB serial port at 115200 8N1, CR-terminated text lines.
+  Not a CHIRP clone protocol, so the driver talks `MDL`, `PRG`, `CIN`, `EPG`
+  directly and keeps the channels in a NewChirp-defined image.
+- Image: 530 records of 32 bytes (500 channels, then 30 FM presets) (100 Hz frequency, tone, delay, lockout,
+  unknown flag byte, 16-byte tag) plus a 32-byte trailer used by
+  `match_model`. This is not an ARC370 file format.
+- Implemented: frequency, tag, CTCSS (as TSQL), DCS (as DTCS, normal
+  polarity), lockout (as skip), and a Delay extra. The unknown flag byte and
+  unrecognized tone numbers are preserved.
+- FM presets: `RIN,<n>` 1-30 appear as locations 501-530 (FM1 = 501-510,
+  FM2 = 511-520, FM3 = 521-530) with a frequency (87.3-107.9 MHz) and a name,
+  mode WFM. The radio cannot empty a preset, so an empty one is written as
+  87.3 MHz with no name and reads back as empty (a real nameless station on
+  87.3 MHz looks the same). Other frequencies are rejected by validation; the
+  radio would answer OK and keep the old value. The table labels them FM1-01
+  to FM3-10.
+- Bands and mode: receive bands come from the UBC370CLT manual's band table
+  (25-29.995, 30-79.9875, 80-82.99, 83-87.2875, 87.3-107.9 WFM, 108-136.9916
+  AM, 137-137.995, 138-157.9875, 158-160.59, 160.6-162.5875, 162.6-173.99,
+  406-439.9937, 440-465.995, 466-469.99, 470-512, 806-960 MHz; FM unless
+  noted). 174-406 and 512-806 MHz are not received. The scanner picks the mode
+  per band by itself and stores none, so NewChirp shows it read-only. The
+  driver reports these as `valid_bands` (upper limit +1 Hz, since CHIRP
+  treats it as exclusive) and the app flags a frequency outside the bands (and
+  an FM preset outside 87.3-107.9 MHz) in the editor and before a write. A write is checked against the band's step (5, 6.25, 8.33, 10, 12.5
+  or 100 kHz) when it is read back.
+- Not implemented: trunking systems, the bank scan mask (`SCG`), service
+  searches, and bank names (the scanner stores none)
+- Read policy: 500 `CIN,<n>` and 30 `RIN,<n>` reads in program mode
+- Write policy: each channel is read first, only differing channels are
+  written, and each write is read back. The scanner answers OK but keeps the
+  old frequency when it cannot receive the new one, so a read-back differing by
+  12.5 kHz or more is an error. Deleted channels are written as the empty slot
+  because `DCH` is rejected.
+- Exit: the driver ends every session with `EPG`, which powers the scanner
+  off, so it restarts in the mode of the FM/Service/Scanner slider. Only `EPG`
+  and `JPM,SCN_MODE` leave program mode (probed on COM5: a closed port, the
+  slider and `KEY,S,P` do not). `JPM,SCN_MODE` is avoided because it starts
+  scanning even when the slider is on FM, leaving the radio stalled.
+- Hardware validation: none from NewChirp. The protocol was probed with the
+  standalone programmer; the driver itself has only offline tests with a fake
+  scanner port. Those tests need the pinned CHIRP source and were run here only
+  against a stub of the CHIRP API.
+- Next milestone: download and upload a small edit on a physical UBC370CLT
+  from NewChirp, then compare the read-back with the standalone programmer
+- Website catalog: not listed
 
 ### Uniden UBCD260DN / UBCD160DN
 
