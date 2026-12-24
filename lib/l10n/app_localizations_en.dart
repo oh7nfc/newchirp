@@ -2577,7 +2577,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get rowEditTooltip =>
-      'Double-click to edit channel. F2 or Enter edits the name in the row; right-click to set power, mode and more.';
+      'Double-click or Enter to edit channel. F2 edits the name in the row; right-click to set power, mode and more.';
 
   @override
   String get sortChannels => 'Sort channels';
