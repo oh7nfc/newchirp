@@ -13135,8 +13135,8 @@ class _ChannelTableState extends State<_ChannelTable> {
     return null;
   }
 
-  /// Up and Down move the selection; F2 or Enter starts editing the selected
-  /// channel's name.
+  /// Up and Down move the selection. Enter opens the channel form, and F2
+  /// edits the selected channel's name in the row.
   KeyEventResult _handleTableKey(FocusNode node, KeyEvent event) {
     final step = event.logicalKey == LogicalKeyboardKey.arrowUp
         ? -1
@@ -13166,6 +13166,15 @@ class _ChannelTableState extends State<_ChannelTable> {
       return KeyEventResult.ignored;
     }
     if (widget.selectedLocations.length > 1) return KeyEventResult.ignored;
+    if (key != LogicalKeyboardKey.f2) {
+      // Not from a filter box, where Enter belongs to the text being typed.
+      if (!node.hasPrimaryFocus ||
+          !widget.entries.any((entry) => entry.key == widget.selected)) {
+        return KeyEventResult.ignored;
+      }
+      widget.onOpen(widget.selected);
+      return KeyEventResult.handled;
+    }
     final channel = widget.entries
         .where((entry) => entry.key == widget.selected)
         .firstOrNull
