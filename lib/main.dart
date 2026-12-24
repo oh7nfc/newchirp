@@ -7119,19 +7119,20 @@ class _NewChirpHomeState extends State<NewChirpHome> {
                                   ),
                                 ),
                               const SizedBox(width: 4),
-                              IconButton(
+                              FilterChip(
                                 key: const ValueKey(
                                   'hide-unused-columns-toggle',
                                 ),
-                                isSelected: _hideUnusedColumns,
-                                onPressed: () =>
-                                    _setHideUnusedColumns(!_hideUnusedColumns),
+                                selected: _hideUnusedColumns,
+                                onSelected: _setHideUnusedColumns,
+                                avatar: const Icon(
+                                  Icons.view_column_outlined,
+                                  size: 17,
+                                ),
+                                label: Text(context.l10n.columnsChip),
                                 tooltip: _hideUnusedColumns
-                                    ? 'Show all columns'
-                                    : 'Hide unused columns',
-                                visualDensity: VisualDensity.compact,
-                                icon: const Icon(Icons.view_column_outlined),
-                                selectedIcon: const Icon(Icons.view_column),
+                                    ? context.l10n.showAllColumnsTip
+                                    : context.l10n.hideUnusedColumnsTip,
                               ),
                             ] else ...[
                               if (selectedChannelCount > 1) ...[
@@ -7186,12 +7187,12 @@ class _NewChirpHomeState extends State<NewChirpHome> {
                                 key: const ValueKey('show-empty-slots-toggle'),
                                 selected: _showEmptySlots,
                                 onSelected: _setShowEmptySlots,
+                                // Tighter beside the selection buttons, to fit the toolbar.
+                                labelPadding: multiSelect
+                                    ? const EdgeInsets.symmetric(horizontal: 2)
+                                    : null,
                                 avatar: const Icon(Icons.space_bar, size: 17),
-                                label: Text(
-                                  multiSelect
-                                      ? context.l10n.slots
-                                      : context.l10n.showEmptySlots,
-                                ),
+                                label: Text(context.l10n.slots),
                                 tooltip: context.l10n.showEmptySlotsTip,
                               ),
                               if (_columnFilters.values.any(
@@ -7210,20 +7211,25 @@ class _NewChirpHomeState extends State<NewChirpHome> {
                                   label: Text(context.l10n.clearFilters),
                                 ),
                               ],
-                              const SizedBox(width: 8),
-                              IconButton(
+                              const SizedBox(width: 2),
+                              FilterChip(
                                 key: const ValueKey(
                                   'hide-unused-columns-toggle',
                                 ),
-                                isSelected: _hideUnusedColumns,
-                                onPressed: () =>
-                                    _setHideUnusedColumns(!_hideUnusedColumns),
+                                selected: _hideUnusedColumns,
+                                onSelected: _setHideUnusedColumns,
+                                // Tighter beside the selection buttons, to fit the toolbar.
+                                labelPadding: multiSelect
+                                    ? const EdgeInsets.symmetric(horizontal: 2)
+                                    : null,
+                                avatar: const Icon(
+                                  Icons.view_column_outlined,
+                                  size: 17,
+                                ),
+                                label: Text(context.l10n.columnsChip),
                                 tooltip: _hideUnusedColumns
-                                    ? 'Show all columns'
-                                    : 'Hide unused columns',
-                                visualDensity: VisualDensity.compact,
-                                icon: const Icon(Icons.view_column_outlined),
-                                selectedIcon: const Icon(Icons.view_column),
+                                    ? context.l10n.showAllColumnsTip
+                                    : context.l10n.hideUnusedColumnsTip,
                               ),
                             ],
                             const SizedBox(width: 2),

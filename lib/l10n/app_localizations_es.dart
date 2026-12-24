@@ -2611,6 +2611,15 @@ class AppLocalizationsEs extends AppLocalizations {
       'Haga doble clic para editar el canal. F2 o Intro edita el nombre en la fila; clic derecho para cambiar potencia, modo y más.';
 
   @override
+  String get columnsChip => 'Columnas';
+
+  @override
+  String get hideUnusedColumnsTip => 'Ocultar columnas sin uso';
+
+  @override
+  String get showAllColumnsTip => 'Mostrar todas las columnas';
+
+  @override
   String get sortChannels => 'Ordenar canales';
 
   @override

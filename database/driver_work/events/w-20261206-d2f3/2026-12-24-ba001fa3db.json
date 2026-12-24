@@ -1,0 +1,9 @@
+{
+  "created_at": "2026-12-24 12:38:36",
+  "details": "",
+  "event_type": "fix",
+  "external_ref": "desktop:lib/main.dart",
+  "item": "w-20261206-d2f3",
+  "occurred_at": "2026-12-24",
+  "summary": "Channel toolbar: supersedes the icon-only column toggle; it and the empty-slots toggle are now matching labelled chips, Columns and Slots. Offline widget tests."
+}

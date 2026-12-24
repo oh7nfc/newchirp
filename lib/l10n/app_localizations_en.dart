@@ -2580,6 +2580,15 @@ class AppLocalizationsEn extends AppLocalizations {
       'Double-click to edit channel. F2 or Enter edits the name in the row; right-click to set power, mode and more.';
 
   @override
+  String get columnsChip => 'Columns';
+
+  @override
+  String get hideUnusedColumnsTip => 'Hide unused columns';
+
+  @override
+  String get showAllColumnsTip => 'Show all columns';
+
+  @override
   String get sortChannels => 'Sort channels';
 
   @override

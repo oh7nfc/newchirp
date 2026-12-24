@@ -4208,6 +4208,24 @@ abstract class AppLocalizations {
   /// **'Double-click to edit channel. F2 or Enter edits the name in the row; right-click to set power, mode and more.'**
   String get rowEditTooltip;
 
+  /// No description provided for @columnsChip.
+  ///
+  /// In en, this message translates to:
+  /// **'Columns'**
+  String get columnsChip;
+
+  /// No description provided for @hideUnusedColumnsTip.
+  ///
+  /// In en, this message translates to:
+  /// **'Hide unused columns'**
+  String get hideUnusedColumnsTip;
+
+  /// No description provided for @showAllColumnsTip.
+  ///
+  /// In en, this message translates to:
+  /// **'Show all columns'**
+  String get showAllColumnsTip;
+
   /// No description provided for @sortChannels.
   ///
   /// In en, this message translates to:

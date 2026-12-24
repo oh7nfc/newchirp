@@ -2620,6 +2620,15 @@ class AppLocalizationsFr extends AppLocalizations {
       'Double-cliquez pour modifier le canal. F2 ou Entrée modifie le nom dans la ligne ; clic droit pour définir la puissance, le mode et plus.';
 
   @override
+  String get columnsChip => 'Colonnes';
+
+  @override
+  String get hideUnusedColumnsTip => 'Masquer les colonnes inutilisées';
+
+  @override
+  String get showAllColumnsTip => 'Afficher toutes les colonnes';
+
+  @override
   String get sortChannels => 'Trier les canaux';
 
   @override
