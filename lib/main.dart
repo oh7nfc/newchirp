@@ -936,6 +936,30 @@ class _NewChirpHomeState extends State<NewChirpHome> {
     });
   }
 
+  /// Up or Down on the table: selects the previous or next visible channel,
+  /// or with Shift extends the range from the anchor row. Empty slots that
+  /// hold no entry cannot be selected, so they are passed over.
+  void _selectNeighbourChannel(int step, {required bool extend}) {
+    final known = {for (final channel in _channels) channel.location};
+    final rows = [
+      for (final row in _channelTableRows())
+        if (known.contains(row.key)) row.key,
+    ];
+    if (rows.isEmpty) return;
+    final current = rows.indexOf(_current?.location ?? -1);
+    final next = current < 0
+        ? (step > 0 ? 0 : rows.length - 1)
+        : (current + step).clamp(0, rows.length - 1);
+    if (next == current) return;
+    _selectChannelAtLocation(
+      rows[next],
+      extend ? _ChannelSelectionMode.range : _ChannelSelectionMode.replace,
+    );
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _channelTableKey.currentState?.keepSelectedRowInView();
+    });
+  }
+
   /// Opens the bulk editor for two or more selected channels and applies the
   /// fields the user changed to all of them (one undo step).
   /// Everything the channel editors check before saving [channel]: the
@@ -7227,6 +7251,7 @@ class _NewChirpHomeState extends State<NewChirpHome> {
                             }),
                             bankLabels: _bankLabelsByLocation(),
                             onSelect: _selectChannelAtLocation,
+                            onStep: _selectNeighbourChannel,
                             clipboardCount: _channelClipboard.length,
                             onCopy: (location) {
                               final selected = _selectedChannelLocations;
@@ -12659,6 +12684,7 @@ class _ChannelTable extends StatefulWidget {
     required this.filterValues,
     required this.onFilterChanged,
     required this.bankLabels,
+    required this.onStep,
     required this.onSelect,
     required this.clipboardCount,
     required this.onCopy,
@@ -12691,6 +12717,7 @@ class _ChannelTable extends StatefulWidget {
   final void Function(String id, String value) onFilterChanged;
   final Map<int, String> bankLabels;
   final void Function(int location, _ChannelSelectionMode mode) onSelect;
+  final void Function(int step, {required bool extend}) onStep;
   final int clipboardCount;
   final ValueChanged<int> onCopy;
   final ValueChanged<int> onCut;
@@ -12796,8 +12823,27 @@ class _ChannelTableState extends State<_ChannelTable> {
     return null;
   }
 
-  /// F2 or Enter on the table starts editing the selected channel's name.
+  /// Up and Down move the selection; F2 or Enter starts editing the selected
+  /// channel's name.
   KeyEventResult _handleTableKey(FocusNode node, KeyEvent event) {
+    final step = event.logicalKey == LogicalKeyboardKey.arrowUp
+        ? -1
+        : event.logicalKey == LogicalKeyboardKey.arrowDown
+        ? 1
+        : 0;
+    final keyboard = HardwareKeyboard.instance;
+    // Only while the table itself has focus, so that a filter box keeps
+    // its arrow keys.
+    if (step != 0 &&
+        event is! KeyUpEvent &&
+        _editing == null &&
+        node.hasPrimaryFocus &&
+        !keyboard.isControlPressed &&
+        !keyboard.isMetaPressed &&
+        !keyboard.isAltPressed) {
+      widget.onStep(step, extend: keyboard.isShiftPressed);
+      return KeyEventResult.handled;
+    }
     if (event is! KeyDownEvent || _editing != null) {
       return KeyEventResult.ignored;
     }
@@ -12841,6 +12887,28 @@ class _ChannelTableState extends State<_ChannelTable> {
         );
       }
     }
+  }
+
+  /// Scrolls just far enough to show the selected row, so that stepping
+  /// through the list does not move it while the row is already visible.
+  void keepSelectedRowInView() {
+    if (!_verticalController.hasClients) return;
+    final position = _verticalController.position;
+    final index = widget.entries.indexWhere(
+      (entry) => entry.key == widget.selected,
+    );
+    if (index < 0) return;
+    final top = index * 45.0;
+    final bottom = top + 45 - position.viewportDimension;
+    final target = position.pixels > top
+        ? top
+        : position.pixels < bottom
+        ? bottom
+        : position.pixels;
+    if (target == position.pixels) return;
+    _verticalController.jumpTo(
+      target.clamp(0.0, position.maxScrollExtent).toDouble(),
+    );
   }
 
   /// Scrolls so the selected channel is visible.
@@ -13460,7 +13528,10 @@ class _ChannelTableState extends State<_ChannelTable> {
             if (event.buttons & kSecondaryMouseButton != 0) return;
             // Clicks inside the cell being edited belong to its text box.
             if (_editing?.location == entry.key) return;
-            if (!_tableFocus.hasFocus) _tableFocus.requestFocus();
+            // Take focus back from a filter box too, for the arrow keys.
+            if (_editing == null && !_tableFocus.hasPrimaryFocus) {
+              _tableFocus.requestFocus();
+            }
             final keyboard = HardwareKeyboard.instance;
             final mode = keyboard.isShiftPressed
                 ? _ChannelSelectionMode.range
