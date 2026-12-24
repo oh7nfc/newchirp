@@ -575,6 +575,9 @@ class _NewChirpHomeState extends State<NewChirpHome> {
   final _settingsScrollController = ScrollController();
   List<RadioChannel> _channels = [];
   int _selected = -1;
+
+  /// The selected empty slot, which has no channel for [_selected] to point at.
+  int? _selectedEmptyLocation;
   final Set<int> _extraSelectedLocations = {};
   int? _selectionAnchorLocation;
   int _page = 0;
@@ -658,6 +661,9 @@ class _NewChirpHomeState extends State<NewChirpHome> {
   RadioChannel? get _current => _selected >= 0 && _selected < _channels.length
       ? _channels[_selected]
       : null;
+
+  /// The row the table shows as selected: a channel or an empty slot.
+  int? get _selectedLocation => _current?.location ?? _selectedEmptyLocation;
 
   Set<int> get _selectedChannelLocations {
     final selectedLocations = <int>{};
@@ -877,7 +883,17 @@ class _NewChirpHomeState extends State<NewChirpHome> {
     final index = _channels.indexWhere(
       (channel) => channel.location == location,
     );
-    if (index < 0) return;
+    if (index < 0) {
+      if (mode != _ChannelSelectionMode.replace) return;
+      setState(() {
+        _selected = -1;
+        _selectedEmptyLocation = location;
+        _extraSelectedLocations.clear();
+        _selectionAnchorLocation = location;
+      });
+      return;
+    }
+    _selectedEmptyLocation = null;
 
     if (mode == _ChannelSelectionMode.range) {
       final rows = _channelTableRows();
@@ -945,16 +961,18 @@ class _NewChirpHomeState extends State<NewChirpHome> {
   /// hold no entry cannot be selected, so they are passed over.
   void _selectNeighbourChannel(int step, {required bool extend}) {
     final known = {for (final channel in _channels) channel.location};
-    final rows = [
-      for (final row in _channelTableRows())
-        if (known.contains(row.key)) row.key,
-    ];
+    final rows = [for (final row in _channelTableRows()) row.key];
     if (rows.isEmpty) return;
-    final current = rows.indexOf(_current?.location ?? -1);
-    final next = current < 0
-        ? (step > 0 ? 0 : rows.length - 1)
-        : (current + step).clamp(0, rows.length - 1);
-    if (next == current) return;
+    final current = rows.indexOf(_selectedLocation ?? -1);
+    var next = current < 0 ? (step > 0 ? 0 : rows.length - 1) : current + step;
+    // A Shift range ends on a channel, so it reaches past empty slots.
+    while (extend &&
+        next >= 0 &&
+        next < rows.length &&
+        !known.contains(rows[next])) {
+      next += step;
+    }
+    if (next < 0 || next >= rows.length || next == current) return;
     _selectChannelAtLocation(
       rows[next],
       extend ? _ChannelSelectionMode.range : _ChannelSelectionMode.replace,
@@ -1055,27 +1073,28 @@ class _NewChirpHomeState extends State<NewChirpHome> {
     }
   }
 
-  /// A cell typed into in the table: name, receive frequency or offset.
-  /// Returns why the text was refused, or null once it is applied.
+  /// A cell typed into or picked from a list in the table.
+  /// Returns why the value was refused, or null once it is applied.
   String? _editChannelCellInRow(int location, String columnId, String text) {
     final l10n = context.l10n;
-    void Function(RadioChannel) change;
-    switch (columnId) {
-      case 'NAME':
-        change = (channel) => channel.name = text;
-      case 'RX FREQUENCY':
-      case 'OFFSET / TX FREQ':
-        final value = double.tryParse(text.trim());
-        if (value == null || !value.isFinite || value < 0) {
-          return l10n.inlineEditNumber;
-        }
-        change = columnId == 'RX FREQUENCY'
-            ? (channel) => channel.frequency = value
-            : (channel) => channel.offset = value;
-      default:
-        return null;
+    final channel = _channels
+        .where((channel) => channel.location == location && !channel.cleared)
+        .firstOrNull;
+    if (channel == null) return null;
+    final cell = _cellEdit(l10n, _model, _capabilities, channel, columnId);
+    if (cell == null || text == cell.value) return null;
+    if (cell.numeric) {
+      final value = double.tryParse(text.trim());
+      // Radio-specific settings may be negative; frequencies may not.
+      if (value == null ||
+          !value.isFinite ||
+          (value < 0 && !columnId.startsWith('extra:'))) {
+        return l10n.inlineEditNumber;
+      }
     }
-    final problems = _applyChannelFieldEdit({location}, change);
+    final problems = _applyChannelFieldEdit({
+      location,
+    }, (channel) => cell.apply(channel, cell.numeric ? text.trim() : text));
     return problems.isEmpty ? null : problems.join('\n');
   }
 
@@ -1763,6 +1782,7 @@ class _NewChirpHomeState extends State<NewChirpHome> {
     setState(() {
       _channels = state.channels.map((channel) => channel.copy()).toList();
       _selected = state.selected;
+      _selectedEmptyLocation = null;
       _extraSelectedLocations.clear();
       _selectionAnchorLocation = _current?.location;
       _libraryName = state.libraryName;
@@ -1832,6 +1852,7 @@ class _NewChirpHomeState extends State<NewChirpHome> {
     _activeTabId = tab.id;
     _channels = tab.channels;
     _selected = tab.selected;
+    _selectedEmptyLocation = null;
     _extraSelectedLocations
       ..clear()
       ..addAll(tab.extraSelectedLocations);
@@ -7358,19 +7379,20 @@ class _NewChirpHomeState extends State<NewChirpHome> {
                                   ),
                                 ),
                               const SizedBox(width: 4),
-                              IconButton(
+                              FilterChip(
                                 key: const ValueKey(
                                   'hide-unused-columns-toggle',
                                 ),
-                                isSelected: _hideUnusedColumns,
-                                onPressed: () =>
-                                    _setHideUnusedColumns(!_hideUnusedColumns),
+                                selected: _hideUnusedColumns,
+                                onSelected: _setHideUnusedColumns,
+                                avatar: const Icon(
+                                  Icons.view_column_outlined,
+                                  size: 17,
+                                ),
+                                label: Text(context.l10n.columnsChip),
                                 tooltip: _hideUnusedColumns
-                                    ? 'Show all columns'
-                                    : 'Hide unused columns',
-                                visualDensity: VisualDensity.compact,
-                                icon: const Icon(Icons.view_column_outlined),
-                                selectedIcon: const Icon(Icons.view_column),
+                                    ? context.l10n.showAllColumnsTip
+                                    : context.l10n.hideUnusedColumnsTip,
                               ),
                             ] else ...[
                               if (selectedChannelCount > 1) ...[
@@ -7425,12 +7447,12 @@ class _NewChirpHomeState extends State<NewChirpHome> {
                                 key: const ValueKey('show-empty-slots-toggle'),
                                 selected: _showEmptySlots,
                                 onSelected: _setShowEmptySlots,
+                                // Tighter beside the selection buttons, to fit the toolbar.
+                                labelPadding: multiSelect
+                                    ? const EdgeInsets.symmetric(horizontal: 2)
+                                    : null,
                                 avatar: const Icon(Icons.space_bar, size: 17),
-                                label: Text(
-                                  multiSelect
-                                      ? context.l10n.slots
-                                      : context.l10n.showEmptySlots,
-                                ),
+                                label: Text(context.l10n.slots),
                                 tooltip: context.l10n.showEmptySlotsTip,
                               ),
                               if (_columnFilters.values.any(
@@ -7449,20 +7471,25 @@ class _NewChirpHomeState extends State<NewChirpHome> {
                                   label: Text(context.l10n.clearFilters),
                                 ),
                               ],
-                              const SizedBox(width: 8),
-                              IconButton(
+                              const SizedBox(width: 2),
+                              FilterChip(
                                 key: const ValueKey(
                                   'hide-unused-columns-toggle',
                                 ),
-                                isSelected: _hideUnusedColumns,
-                                onPressed: () =>
-                                    _setHideUnusedColumns(!_hideUnusedColumns),
+                                selected: _hideUnusedColumns,
+                                onSelected: _setHideUnusedColumns,
+                                // Tighter beside the selection buttons, to fit the toolbar.
+                                labelPadding: multiSelect
+                                    ? const EdgeInsets.symmetric(horizontal: 2)
+                                    : null,
+                                avatar: const Icon(
+                                  Icons.view_column_outlined,
+                                  size: 17,
+                                ),
+                                label: Text(context.l10n.columnsChip),
                                 tooltip: _hideUnusedColumns
-                                    ? 'Show all columns'
-                                    : 'Hide unused columns',
-                                visualDensity: VisualDensity.compact,
-                                icon: const Icon(Icons.view_column_outlined),
-                                selectedIcon: const Icon(Icons.view_column),
+                                    ? context.l10n.showAllColumnsTip
+                                    : context.l10n.hideUnusedColumnsTip,
                               ),
                             ],
                             const SizedBox(width: 2),
@@ -7488,7 +7515,7 @@ class _NewChirpHomeState extends State<NewChirpHome> {
                         : _ChannelTable(
                             key: _channelTableKey,
                             entries: visible,
-                            selected: _current?.location ?? -1,
+                            selected: _selectedLocation ?? -1,
                             selectedLocations: _selectedChannelLocations,
                             radioModel: _model,
                             capabilities: _capabilities,
@@ -13075,8 +13102,7 @@ class _ChannelTableState extends State<_ChannelTable> {
         .where((entry) => entry.key == location)
         .firstOrNull
         ?.value;
-    if (channel == null ||
-        !_canEditInRow(widget.radioModel, channel, columnId)) {
+    if (channel == null || !_canEdit(channel, columnId)) {
       return;
     }
     setState(() => _editing = (location: location, column: columnId));
@@ -13110,22 +13136,13 @@ class _ChannelTableState extends State<_ChannelTable> {
     }
     if (!mounted) return null;
     if (move != 0) {
-      final channel = widget.entries
-          .where((entry) => entry.key == location)
-          .firstOrNull
-          ?.value;
-      final columns = _inlineEditableColumns;
-      var index = columns.indexOf(columnId);
-      for (var step = 0; step < columns.length && channel != null; step++) {
-        index = (index + move) % columns.length;
-        if (index < 0) index += columns.length;
-        if (_canEditInRow(widget.radioModel, channel, columns[index])) {
-          setState(
-            () => _editing = (location: location, column: columns[index]),
-          );
-          return null;
-        }
-      }
+      // Which cells can be edited may depend on the value just set, so move
+      // once the table shows it.
+      WidgetsBinding.instance.addPostFrameCallback(
+        (_) => _moveInlineEdit(location, columnId, move),
+      );
+      WidgetsBinding.instance.ensureVisualUpdate();
+      return null;
     }
     if (blur) {
       setState(() => _editing = null);
@@ -13133,6 +13150,35 @@ class _ChannelTableState extends State<_ChannelTable> {
       _stopInlineEdit();
     }
     return null;
+  }
+
+  bool _canEdit(RadioChannel channel, String columnId) =>
+      _cellEdit(
+        context.l10n,
+        widget.radioModel,
+        widget.capabilities,
+        channel,
+        columnId,
+      ) !=
+      null;
+
+  /// Edits the next (or previous) editable cell of the row, in column order.
+  void _moveInlineEdit(int location, String columnId, int move) {
+    if (!mounted) return;
+    final channel = widget.entries
+        .where((entry) => entry.key == location)
+        .firstOrNull
+        ?.value;
+    final columns = [for (final column in _visibleColumns()) column.id];
+    var index = columns.indexOf(columnId);
+    for (var step = 0; step < columns.length && channel != null; step++) {
+      index = (index + move) % columns.length;
+      if (_canEdit(channel, columns[index])) {
+        setState(() => _editing = (location: location, column: columns[index]));
+        return;
+      }
+    }
+    _stopInlineEdit();
   }
 
   /// Up and Down move the selection. Enter opens the channel form, and F2
@@ -13193,15 +13239,16 @@ class _ChannelTableState extends State<_ChannelTable> {
         !widget.entries.any(
           (entry) =>
               entry.key == editing.location &&
-              _canEditInRow(widget.radioModel, entry.value, editing.column),
+              _canEdit(entry.value, editing.column),
         )) {
       _editing = null;
     }
-    final ids = {...oldWidget.filterValues.keys, ...widget.filterValues.keys};
-    for (final id in ids) {
+    // The boxes, not the map keys: the parent edits one map in place, so a
+    // cleared filter is already gone from the old widget's map as well.
+    for (final MapEntry(key: id, value: controller)
+        in _filterControllers.entries) {
       final value = widget.filterValues[id] ?? '';
-      final controller = _filterControllers[id];
-      if (controller != null && controller.text != value) {
+      if (controller.text != value) {
         controller.value = TextEditingValue(
           text: value,
           selection: TextSelection.collapsed(offset: value.length),
@@ -13339,7 +13386,12 @@ class _ChannelTableState extends State<_ChannelTable> {
     final inlineColumn =
         columnId != null &&
             rowChannel != null &&
-            _canEditInRow(widget.radioModel, rowChannel, columnId)
+            const {
+              'NAME',
+              'RX FREQUENCY',
+              'OFFSET / TX FREQ',
+            }.contains(columnId) &&
+            _canEdit(rowChannel, columnId)
         ? columnId
         : null;
     if (!widget.selectedLocations.contains(index)) {
@@ -13873,6 +13925,9 @@ class _ChannelTableState extends State<_ChannelTable> {
     final dragLabel = entry.value.name.isEmpty
         ? 'Channel ${channelNumberLabel(widget.radioModel, entry.value.location)}'
         : entry.value.name;
+    final highlighted =
+        widget.selectedLocations.contains(entry.key) ||
+        entry.key == widget.selected;
     return DragTarget<int>(
       key: ValueKey('channel-slot-${entry.key}'),
       onWillAcceptWithDetails: (details) =>
@@ -13927,10 +13982,10 @@ class _ChannelTableState extends State<_ChannelTable> {
                   color: isDropTarget
                       ? const Color(0xFFD7EAE1)
                       : needsAttention
-                      ? widget.selectedLocations.contains(entry.key)
+                      ? highlighted
                             ? const Color(0xFFFFE3BD)
                             : const Color(0xFFFFF4E5)
-                      : widget.selectedLocations.contains(entry.key)
+                      : highlighted
                       ? const Color(0xFFE8F3ED)
                       : isCleared
                       ? const Color(0xFFFAFAFA)
@@ -14039,31 +14094,10 @@ class _ChannelTableState extends State<_ChannelTable> {
                                   if (_editing?.location == entry.key &&
                                       _editing?.column == column.id)
                                     Expanded(
-                                      child: _InlineCellEditor(
-                                        key: ValueKey(
-                                          'inline-edit-${entry.key}-${column.id}',
-                                        ),
-                                        initialText: _inlineEditText(
-                                          entry.value,
-                                          column.id,
-                                        ),
-                                        numeric: column.id != 'NAME',
-                                        maxLength: column.id == 'NAME'
-                                            ? widget.capabilities?.nameLength
-                                            : null,
-                                        onCommit:
-                                            (
-                                              text, {
-                                              required move,
-                                              required blur,
-                                            }) => _commitInlineEdit(
-                                              entry.key,
-                                              column.id,
-                                              text,
-                                              move: move,
-                                              blur: blur,
-                                            ),
-                                        onCancel: _stopInlineEdit,
+                                      child: _cellEditor(
+                                        entry.value,
+                                        entry.key,
+                                        column.id,
                                       ),
                                     )
                                   else
@@ -14116,6 +14150,38 @@ class _ChannelTableState extends State<_ChannelTable> {
           ),
         );
       },
+    );
+  }
+
+  /// The box or pick list shown in the cell being edited.
+  Widget _cellEditor(RadioChannel channel, int location, String columnId) {
+    final cell = _cellEdit(
+      context.l10n,
+      widget.radioModel,
+      widget.capabilities,
+      channel,
+      columnId,
+    )!;
+    final key = ValueKey('inline-edit-$location-$columnId');
+    String? commit(String text, {required int move, required bool blur}) =>
+        _commitInlineEdit(location, columnId, text, move: move, blur: blur);
+    final choices = cell.choices;
+    if (choices != null) {
+      return _InlineChoiceEditor(
+        key: key,
+        initialValue: cell.value,
+        choices: choices,
+        onCommit: commit,
+        onCancel: _stopInlineEdit,
+      );
+    }
+    return _InlineCellEditor(
+      key: key,
+      initialText: cell.value,
+      numeric: cell.numeric,
+      maxLength: columnId == 'NAME' ? widget.capabilities?.nameLength : null,
+      onCommit: commit,
+      onCancel: _stopInlineEdit,
     );
   }
 
@@ -14388,33 +14454,224 @@ void _applyQuickSetValue(
   }
 }
 
-/// Column ids that can be typed into in the row (F2 / right-click), in Tab order.
-const _inlineEditableColumns = ['NAME', 'RX FREQUENCY', 'OFFSET / TX FREQ'];
+/// How one table cell is edited in the row.
+class _CellEdit {
+  const _CellEdit(this.value, this.apply, {this.choices, this.numeric = false});
 
-/// Whether [columnId] of [channel] can be typed into directly in the table.
-/// Midland and GM-32 radios derive frequencies from channel numbers, so only
-/// their names are edited in the row; the offset needs an active duplex.
-bool _canEditInRow(String? radioModel, RadioChannel channel, String columnId) {
-  if (channel.cleared) return false;
-  final fixedFrequencies =
-      showsMidlandChannelNumbers(radioModel) || isBaofengGm32(radioModel);
-  return switch (columnId) {
-    'NAME' => true,
-    'RX FREQUENCY' => !fixedFrequencies,
-    'OFFSET / TX FREQ' =>
-      !fixedFrequencies && channel.duplex.isNotEmpty && channel.duplex != 'off',
-    _ => false,
-  };
+  /// The stored value, as the editor shows it.
+  final String value;
+
+  /// Values to pick from, or null for a typed cell.
+  final Map<String, String>? choices;
+  final bool numeric;
+  final void Function(RadioChannel channel, String text) apply;
 }
 
-/// Starting text of the row editor for [columnId] (the stored value).
-String _inlineEditText(RadioChannel channel, String columnId) =>
-    switch (columnId) {
-      'NAME' => channel.name,
-      'RX FREQUENCY' => channel.frequency.toStringAsFixed(6),
-      'OFFSET / TX FREQ' => channel.offset.toStringAsFixed(6),
-      _ => '',
-    };
+/// The editor for [columnId] of [channel], or null when that cell cannot be
+/// edited in the row. A field is offered when the channel form offers it for
+/// this radio and the channel's current settings.
+_CellEdit? _cellEdit(
+  AppLocalizations l10n,
+  String? radioModel,
+  RadioCapabilities? capabilities,
+  RadioChannel channel,
+  String columnId,
+) {
+  if (channel.cleared) return null;
+  final midland = showsMidlandChannelNumbers(radioModel);
+  final gm32 = isBaofengGm32(radioModel);
+  final scanner = isUnidenScanner(radioModel);
+  final narrowLow = gm32 && gm32RequiresNarrowLow(channel);
+  final crossTx = channel.tone == 'Cross' ? channel.crossMode : '';
+  final sharedTone = hasSharedCtcssTone(channel);
+  final txTone = channel.tone == 'Tone' || crossTx.startsWith('Tone');
+  final rxTone = crossTx.endsWith('Tone');
+  final txDtcs = channel.tone == 'DTCS' || crossTx.startsWith('DTCS');
+  final rxDtcs = crossTx.endsWith('DTCS');
+
+  _CellEdit? pick(
+    String value,
+    Map<String, String> choices,
+    void Function(RadioChannel channel, String text) apply,
+  ) => choices.length < 2 ? null : _CellEdit(value, apply, choices: choices);
+
+  _CellEdit number(
+    double value,
+    void Function(RadioChannel channel, double value) apply,
+  ) => _CellEdit(
+    value.toStringAsFixed(6),
+    (channel, text) => apply(channel, double.parse(text)),
+    numeric: true,
+  );
+
+  _CellEdit? tone(
+    double value,
+    void Function(RadioChannel channel, double value) apply,
+  ) {
+    final tones = {
+      ...(capabilities?.tones.isNotEmpty == true
+          ? capabilities!.tones
+          : standardCtcssTones),
+      value,
+    }.toList()..sort();
+    return pick(value.toStringAsFixed(1), {
+      for (final tone in tones)
+        tone.toStringAsFixed(1): tone.toStringAsFixed(1),
+    }, (channel, text) => apply(channel, double.parse(text)));
+  }
+
+  _CellEdit? dtcs(
+    int value,
+    void Function(RadioChannel channel, int value) apply,
+  ) {
+    final codes = {
+      ...(capabilities?.dtcsCodes ?? standardDtcsCodes),
+      value,
+    }.toList()..sort();
+    return pick('$value', {
+      for (final code in codes) '$code': code.toString().padLeft(3, '0'),
+    }, (channel, text) => apply(channel, int.parse(text)));
+  }
+
+  if (columnId.startsWith('extra:')) {
+    final name = columnId.substring('extra:'.length);
+    final field = channel.extras
+        .where((field) => field.name == name)
+        .firstOrNull;
+    if (field == null || !field.mutable) return null;
+    void set(RadioChannel channel, Object value) =>
+        channel.extras.firstWhere((field) => field.name == name).value = value;
+    if (field.kind == 'boolean') {
+      return pick('${field.value == true}', const {
+        'true': 'On',
+        'false': 'Off',
+      }, (channel, text) => set(channel, text == 'true'));
+    }
+    final value = field.value?.toString() ?? '';
+    if (field.kind == 'choice' && field.choices.isNotEmpty) {
+      return pick(value, {
+        for (final choice in field.choices) choice: choice,
+      }, set);
+    }
+    final integer = field.kind == 'integer';
+    final numeric = integer || field.kind == 'number';
+    return _CellEdit(
+      value,
+      (channel, text) => set(
+        channel,
+        integer
+            ? double.parse(text).toInt()
+            : numeric
+            ? double.parse(text)
+            : text,
+      ),
+      numeric: numeric,
+    );
+  }
+
+  return switch (columnId) {
+    'NAME' => _CellEdit(channel.name, (c, text) => c.name = text),
+    // Midland and GM-32 radios derive frequencies from channel numbers.
+    'RX FREQUENCY' when !midland && !gm32 => number(
+      channel.frequency,
+      (c, v) => c.frequency = v,
+    ),
+    'OFFSET / TX FREQ'
+        when !midland &&
+            !gm32 &&
+            !scanner &&
+            channel.duplex.isNotEmpty &&
+            channel.duplex != 'off' =>
+      number(channel.offset, (c, v) => c.offset = v),
+    'DUPLEX'
+        when !scanner &&
+            !(midland &&
+                midlandDuplexIsLocked(
+                  channel.location,
+                  frequencyMhz: channel.frequency,
+                )) =>
+      pick(
+        channel.duplex,
+        midland
+            ? midlandDuplexChoices(
+                channel.location,
+                channel.duplex,
+                frequencyMhz: channel.frequency,
+              )
+            : gm32
+            ? gm32DuplexChoices(channel)
+            : _duplexChoices(l10n, capabilities),
+        (c, v) {
+          c.duplex = v;
+          if (midland) c.offset = v == '+' ? 5 : 0;
+        },
+      ),
+    'TONE MODE' => pick(
+      channel.tone,
+      _toneModeChoices(l10n, capabilities),
+      (c, v) => c.tone = v,
+    ),
+    // Tone squelch has one tone for both directions.
+    'TX TONE' when sharedTone => tone(channel.rxTone, (c, v) => c.rxTone = v),
+    'TX TONE' when txTone => tone(channel.txTone, (c, v) => c.txTone = v),
+    'RX TONE' when sharedTone || rxTone => tone(
+      channel.rxTone,
+      (c, v) => c.rxTone = v,
+    ),
+    'DTCS' when txDtcs => dtcs(channel.dtcs, (c, v) => c.dtcs = v),
+    'RX DTCS' when rxDtcs => dtcs(channel.rxDtcs, (c, v) => c.rxDtcs = v),
+    'DTCS POL' when !scanner && (txDtcs || rxDtcs) =>
+      pick(channel.dtcsPolarity, {
+        'NN': l10n.choiceNormalNormal,
+        'NR': l10n.choiceNormalReverse,
+        'RN': l10n.choiceReverseNormal,
+        'RR': l10n.choiceReverseReverse,
+      }, (c, v) => c.dtcsPolarity = v),
+    'CROSS MODE' when channel.tone == 'Cross' => pick(
+      channel.crossMode,
+      _radioChoices(l10n, capabilities?.crossModes, {
+        'Tone->Tone': 'Tone → Tone',
+        'DTCS->': l10n.choiceDtcsToNone,
+        '->DTCS': l10n.choiceNoneToDtcs,
+        'Tone->DTCS': 'Tone → DTCS',
+        'DTCS->Tone': 'DTCS → Tone',
+        '->Tone': l10n.choiceNoneToTone,
+        'DTCS->DTCS': 'DTCS → DTCS',
+      }),
+      (c, v) => c.crossMode = v,
+    ),
+    'MODE' when !(capabilities?.modeReadOnly ?? false) && !narrowLow => pick(
+      channel.mode,
+      _modeChoices(l10n, capabilities),
+      (c, v) => c.mode = v,
+    ),
+    'STEP' when capabilities?.hasTuningStep ?? true => pick('${channel.step}', {
+      for (final step in capabilities?.steps ?? [channel.step])
+        '$step': '$step',
+    }, (c, v) => c.step = double.parse(v)),
+    'SCAN' => pick(
+      channel.skip,
+      scanChoices(capabilities?.skips),
+      (c, v) => c.skip = v,
+    ),
+    'POWER'
+        when !narrowLow &&
+            shouldShowTransmitPower(
+              channel: channel,
+              availablePowers: capabilities?.powers,
+            ) =>
+      pick(
+        channel.power,
+        _radioChoices(l10n, capabilities!.powers, const {}),
+        (c, v) => c.power = v,
+      ),
+    'COMMENT' when !scanner => _CellEdit(
+      channel.comment,
+      (c, text) => c.comment = text,
+    ),
+    _ => null,
+  };
+}
 
 /// Text box shown in a table cell while the cell is edited in the row.
 /// Enter commits, Esc cancels, Tab / Shift+Tab commit and move to the next
@@ -14460,6 +14717,12 @@ class _InlineCellEditorState extends State<_InlineCellEditor> {
       );
     _focusNode = FocusNode(onKeyEvent: _handleKey)
       ..addListener(_handleFocusChange);
+    // Autofocus does nothing while the table holds focus, so ask for it.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      _focusNode.requestFocus();
+      _revealCell(context);
+    });
   }
 
   /// Esc cancels; Tab / Shift+Tab commit and move.
@@ -14540,6 +14803,206 @@ class _InlineCellEditorState extends State<_InlineCellEditor> {
     );
     if (error == null) return field;
     return Tooltip(message: error, child: field);
+  }
+}
+
+/// Pick list shown in a table cell. Up and Down or typing choose a value,
+/// Space or a click opens the list, and Enter, Esc and Tab work as they do in
+/// [_InlineCellEditor].
+class _InlineChoiceEditor extends StatefulWidget {
+  const _InlineChoiceEditor({
+    super.key,
+    required this.initialValue,
+    required this.choices,
+    required this.onCommit,
+    required this.onCancel,
+  });
+
+  final String initialValue;
+  final Map<String, String> choices;
+  final String? Function(String value, {required int move, required bool blur})
+  onCommit;
+  final VoidCallback onCancel;
+
+  @override
+  State<_InlineChoiceEditor> createState() => _InlineChoiceEditorState();
+}
+
+class _InlineChoiceEditorState extends State<_InlineChoiceEditor> {
+  late String _value = widget.initialValue;
+  late final FocusNode _focusNode = FocusNode(onKeyEvent: _handleKey)
+    ..addListener(_handleFocusChange);
+  String _typed = '';
+  Duration _typedAt = Duration.zero;
+  String? _error;
+  bool _done = false;
+  bool _listOpen = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      _focusNode.requestFocus();
+      _revealCell(context);
+    });
+  }
+
+  KeyEventResult _handleKey(FocusNode node, KeyEvent event) {
+    if (event is KeyUpEvent) return KeyEventResult.ignored;
+    final key = event.logicalKey;
+    final keyboard = HardwareKeyboard.instance;
+    if (keyboard.isControlPressed ||
+        keyboard.isMetaPressed ||
+        keyboard.isAltPressed) {
+      return KeyEventResult.ignored;
+    }
+    if (key == LogicalKeyboardKey.escape) {
+      _done = true;
+      widget.onCancel();
+    } else if (key == LogicalKeyboardKey.tab) {
+      if (event is KeyDownEvent) {
+        _commit(move: keyboard.isShiftPressed ? -1 : 1);
+      }
+    } else if (key == LogicalKeyboardKey.enter ||
+        key == LogicalKeyboardKey.numpadEnter) {
+      _commit();
+    } else if (key == LogicalKeyboardKey.arrowUp) {
+      _step(-1);
+    } else if (key == LogicalKeyboardKey.arrowDown) {
+      _step(1);
+    } else if (key == LogicalKeyboardKey.space) {
+      unawaited(_openList());
+    } else if (event.character case final character?
+        when character.trim().isNotEmpty) {
+      _type(character, event.timeStamp);
+    } else {
+      return KeyEventResult.ignored;
+    }
+    return KeyEventResult.handled;
+  }
+
+  void _step(int step) {
+    final values = widget.choices.keys.toList();
+    final next = (values.indexOf(_value) + step).clamp(0, values.length - 1);
+    setState(() => _value = values[next]);
+  }
+
+  /// Picks the first choice that starts with what was typed.
+  void _type(String character, Duration at) {
+    if (at - _typedAt > const Duration(seconds: 1)) _typed = '';
+    _typedAt = at;
+    String? find(String start) => widget.choices.entries
+        .where((entry) => entry.value.toLowerCase().startsWith(start))
+        .firstOrNull
+        ?.key;
+    _typed += character.toLowerCase();
+    var match = find(_typed);
+    if (match == null) {
+      _typed = character.toLowerCase();
+      match = find(_typed);
+    }
+    if (match != null) setState(() => _value = match!);
+  }
+
+  Future<void> _openList() async {
+    final box = context.findRenderObject()! as RenderBox;
+    final origin = box.localToGlobal(Offset(0, box.size.height));
+    _listOpen = true;
+    final picked = await showMenu<String>(
+      context: context,
+      position: RelativeRect.fromLTRB(
+        origin.dx,
+        origin.dy,
+        origin.dx,
+        origin.dy,
+      ),
+      initialValue: _value,
+      items: [
+        for (final entry in widget.choices.entries)
+          PopupMenuItem(value: entry.key, child: Text(entry.value)),
+      ],
+    );
+    _listOpen = false;
+    if (!mounted) return;
+    if (picked != null) setState(() => _value = picked);
+    _focusNode.requestFocus();
+  }
+
+  void _handleFocusChange() {
+    if (!_focusNode.hasFocus && !_done && !_listOpen) _commit(blur: true);
+  }
+
+  void _commit({int move = 0, bool blur = false}) {
+    if (_done) return;
+    final error = widget.onCommit(_value, move: move, blur: blur);
+    if (error == null || blur) {
+      _done = true;
+      return;
+    }
+    setState(() => _error = error);
+    _focusNode.requestFocus();
+  }
+
+  @override
+  void dispose() {
+    _done = true;
+    _focusNode.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final error = _error;
+    final box = TapRegion(
+      onTapOutside: (_) {
+        if (!_listOpen) _commit(blur: true);
+      },
+      child: Focus(
+        focusNode: _focusNode,
+        child: GestureDetector(
+          onTap: () => unawaited(_openList()),
+          child: Container(
+            height: 32,
+            padding: const EdgeInsets.only(left: 6),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(4),
+              border: Border.all(
+                width: 2,
+                color: error == null
+                    ? Theme.of(context).colorScheme.primary
+                    : const Color(0xFFB3261E),
+              ),
+            ),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    widget.choices[_value] ?? _value,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontSize: 13),
+                  ),
+                ),
+                const Icon(Icons.arrow_drop_down, size: 16),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    if (error == null) return box;
+    return Tooltip(message: error, child: box);
+  }
+}
+
+/// Scrolls the table sideways, if needed, to show the cell of [context].
+void _revealCell(BuildContext context) {
+  for (final policy in [
+    ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
+    ScrollPositionAlignmentPolicy.keepVisibleAtStart,
+  ]) {
+    unawaited(Scrollable.ensureVisible(context, alignmentPolicy: policy));
   }
 }
 
@@ -14666,7 +15129,7 @@ class _ChannelEditor extends StatelessWidget {
     final usesRxDtcs =
         channel.tone == 'Cross' && channel.crossMode.endsWith('DTCS');
     final repeaterRow = isMidlandRepeaterRow(radioModel, channel.location);
-    return Card(
+    final form = Card(
       clipBehavior: Clip.antiAlias,
       child: Column(
         children: [
@@ -15129,6 +15592,11 @@ class _ChannelEditor extends StatelessWidget {
           ),
         ],
       ),
+    );
+    // The form edits a draft, so closing it cancels the changes.
+    return CallbackShortcuts(
+      bindings: {const SingleActivator(LogicalKeyboardKey.escape): onClose},
+      child: Focus(autofocus: true, child: form),
     );
   }
 }

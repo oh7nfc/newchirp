@@ -199,10 +199,7 @@ void main() {
     expect(find.text('Set mode'), findsOneWidget);
     await tester.tap(find.text('Set power'));
     await tester.pumpAndSettle();
-    expect(
-      find.byKey(const ValueKey('quick-set-power-High')),
-      findsOneWidget,
-    );
+    expect(find.byKey(const ValueKey('quick-set-power-High')), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('quick-set-power-Low')));
     await tester.pumpAndSettle();
     expect(_inRow(1, 'Low'), findsOneWidget);
@@ -300,6 +297,142 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Channel details'), findsOneWidget);
     expect(find.byKey(const ValueKey('inline-edit-2-NAME')), findsNothing);
+  });
+
+  testWidgets('Esc closes the form and drops what was typed in it', (
+    tester,
+  ) async {
+    await _openRadioImage(tester);
+    await tester.tap(find.text('CH2'));
+    await tester.pump(const Duration(milliseconds: 400));
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.descendant(
+        of: find.byType(Dialog),
+        matching: find.widgetWithText(TextField, 'CH2'),
+      ),
+      'NOPE',
+    );
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(find.text('Channel details'), findsNothing);
+    expect(_inRow(2, 'CH2'), findsOneWidget);
+
+    // The keys still reach the table: Down, then Enter, opens CH3.
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+    await tester.pumpAndSettle();
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    expect(find.widgetWithText(TextField, 'CH3'), findsOneWidget);
+
+    // Esc also works before anything in the form was clicked.
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(find.text('Channel details'), findsNothing);
+  });
+
+  testWidgets('Up and Down stop on empty slots', (tester) async {
+    await _openRadioImage(tester);
+    await tester.tap(find.byKey(const ValueKey('show-empty-slots-toggle')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('CH3'));
+    await tester.pump(const Duration(milliseconds: 400));
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+    await tester.pumpAndSettle();
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    expect(find.text('Channel details'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byType(Dialog),
+        matching: find.widgetWithText(TextField, '4'),
+      ),
+      findsOneWidget,
+    );
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
+    await tester.pumpAndSettle();
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    expect(find.widgetWithText(TextField, 'CH3'), findsOneWidget);
+  });
+
+  testWidgets('F2 then Tab edits each supported field of the row', (
+    tester,
+  ) async {
+    await _openRadioImage(tester);
+    await tester.tap(find.text('CH2'));
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.sendKeyEvent(LogicalKeyboardKey.f2);
+    await tester.pumpAndSettle();
+
+    // The box has the keyboard without being clicked.
+    expect(
+      tester
+          .widget<EditableText>(
+            find.descendant(
+              of: find.byKey(const ValueKey('inline-edit-2-NAME')),
+              matching: find.byType(EditableText),
+            ),
+          )
+          .focusNode
+          .hasFocus,
+      isTrue,
+    );
+
+    Future<void> tabTo(String column) async {
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(ValueKey('inline-edit-2-$column')),
+        findsOneWidget,
+        reason: column,
+      );
+    }
+
+    await tabTo('RX FREQUENCY');
+    await tabTo('TONE MODE');
+    // Picking a tone mode makes its tone the next field.
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+    await tester.pump();
+    await tabTo('TX TONE');
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+    await tester.pump();
+    await tabTo('DUPLEX');
+    await tabTo('MODE');
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+    await tester.pump();
+    await tabTo('POWER');
+    // Esc drops only the cell being edited.
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+    await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const ValueKey('inline-edit-2-POWER')), findsNothing);
+    expect(_inRow(2, 'Tone'), findsOneWidget);
+    expect(_inRow(2, 'NFM'), findsOneWidget);
+    expect(_inRow(2, 'High'), findsOneWidget);
+  });
+
+  testWidgets('Clear filters empties the filter boxes', (tester) async {
+    await _openRadioImage(tester);
+    final box = find.byKey(const ValueKey('channel-column-filter-NAME'));
+    await tester.enterText(box, 'CH2');
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('channel-row-1')), findsNothing);
+
+    await tester.tap(
+      find.byKey(const ValueKey('clear-channel-column-filters')),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('channel-row-1')), findsOneWidget);
+    expect(find.descendant(of: box, matching: find.text('CH2')), findsNothing);
   });
 
   testWidgets('channel form leaves out what the scanners do not store', (

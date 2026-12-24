@@ -2608,7 +2608,16 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get rowEditTooltip =>
-      'Haga doble clic o pulse Intro para editar el canal. F2 edita el nombre en la fila; clic derecho para cambiar potencia, modo y más.';
+      'Haga doble clic o pulse Intro para editar el canal. F2 edita en la fila y Tab pasa al campo siguiente; clic derecho para cambiar potencia, modo y más.';
+
+  @override
+  String get columnsChip => 'Columnas';
+
+  @override
+  String get hideUnusedColumnsTip => 'Ocultar columnas sin uso';
+
+  @override
+  String get showAllColumnsTip => 'Mostrar todas las columnas';
 
   @override
   String get sortChannels => 'Ordenar canales';
