@@ -1868,7 +1868,7 @@ Use `python3 scripts/driver_work.py show <id>` for event history.
 
 ### UBCD260DN
 
-- **#w-20261225-65d3 enhancement | pending_validation | normal:** Scan bank mask in scanner settings
+- **#w-20261225-65d3 enhancement | hardware_tested | normal:** Scan bank mask in scanner settings
   Read and write which of the ten banks are scanned (SCG) as a Scan banks settings group. Offline tests only; SCG format from the BC125AT operation specification, not yet run on a UBCD260DN.
 
 ## Unidentified

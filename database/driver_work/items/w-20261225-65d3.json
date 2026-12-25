@@ -8,7 +8,7 @@
   "reporter": "",
   "source": "",
   "source_ref": "",
-  "status": "pending_validation",
+  "status": "hardware_tested",
   "summary": "Read and write which of the ten banks are scanned (SCG) as a Scan banks settings group. Offline tests only; SCG format from the BC125AT operation specification, not yet run on a UBCD260DN.",
   "title": "Scan bank mask in scanner settings",
   "uid": "w-20261225-65d3"

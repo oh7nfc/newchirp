@@ -146,7 +146,6 @@ close it with `--type promise_kept` (done, user told) or
 - Retevis RT97L GMRS (#w-20261219-b9fe, open, low): Edit RT97L GMRS repeater menu settings like the OEM software
 - TIDRADIO TD-BL-1 (#w-20261221-9c04, awaiting_user, normal): iOS TD-BL-1: set the adapter UART to 9600 for original UV-5R (ODMaster old-firmware option)
 - TIDRADIO TD-H9 (#w-20261220-f9c5, open, normal): TD-H9 settings: PF2 short/long, GNSS switch, APRS
-- Uniden UBCD260DN (#w-20261225-65d3, pending_validation, normal): Scan bank mask in scanner settings
 - Wouxun KG-UV9PX (#w-20261128-a7f2, awaiting_user, normal): Import CSV with columns Name, RX Freq., TX Freq., Offset, Shift Dir., Op. Mode, Tone Mode, CTCSS
 - Yaesu FT-70D (#w-20261123-2df0, fix_committed, normal): Offer to shorten names longer than the radio allows
 - Yaesu FTM-7250D (#w-20261217-9fe8, open, normal): FM-broadcast station names and frequencies
