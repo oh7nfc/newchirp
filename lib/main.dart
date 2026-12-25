@@ -4328,6 +4328,8 @@ class _NewChirpHomeState extends State<NewChirpHome> {
         !mounted) {
       return;
     }
+    final backup = await _backupBeforeWrite(image, model);
+    if (!mounted) return;
     final succeeded = await _transferTask(
       context.l10n.writingSettingsProgress,
       () async {
@@ -4336,6 +4338,7 @@ class _NewChirpHomeState extends State<NewChirpHome> {
           port: port,
           imagePath: image,
           changes: changes,
+          backupPath: backup,
           onProgress: _reportTransferProgress,
         );
       },
@@ -5107,6 +5110,22 @@ class _NewChirpHomeState extends State<NewChirpHome> {
     await _reportUndecodedChannels();
   }
 
+  /// Keeps a copy of [image] before a write, so the write can be undone. It
+  /// holds the last read or write; a driver that re-reads the radio replaces
+  /// it with what the radio holds now. Null when the copy could not be made.
+  Future<String?> _backupBeforeWrite(String image, String model) async {
+    try {
+      return await _quickWriteStore.backupBeforeWrite(image, model);
+    } catch (error) {
+      _diagnosticLog.record(
+        'radio',
+        'Pre-write backup failed',
+        context: {'error': '$error'},
+      );
+      return null;
+    }
+  }
+
   /// Writes back what the radio held before the last write (Quick write's
   /// safety net). The channel list keeps the person's edits.
   Future<void> _undoLastWrite() async {
@@ -5157,6 +5176,7 @@ class _NewChirpHomeState extends State<NewChirpHome> {
     var succeeded = false;
     try {
       await File(last.backup).copy(restore);
+      final backup = await _backupBeforeWrite(image, last.model);
       if (!mounted) return;
       succeeded = await _transferTask(context.l10n.writingProgress, () async {
         final previous = await _bridge.readImage(
@@ -5173,6 +5193,7 @@ class _NewChirpHomeState extends State<NewChirpHome> {
           cleared: last.written.difference(kept).toList(),
           mappings: previous.mappings.isEmpty ? null : previous.mappings,
           zone: last.zone,
+          backupPath: backup,
           onProgress: _reportTransferProgress,
         );
         await File(restore).copy(image);
@@ -5498,18 +5519,7 @@ class _NewChirpHomeState extends State<NewChirpHome> {
         !mounted) {
       return;
     }
-    // The stored image is what the radio held after the last read or write;
-    // keep a copy so this write can be undone.
-    String? backup;
-    try {
-      backup = await _quickWriteStore.backupBeforeWrite(_radioImage!, _model!);
-    } catch (error) {
-      _diagnosticLog.record(
-        'radio',
-        'Pre-write backup failed',
-        context: {'error': '$error'},
-      );
-    }
+    final backup = await _backupBeforeWrite(_radioImage!, _model!);
     if (!mounted) return;
     final writeModel = _model!;
     final writePort = _port!;
@@ -5542,6 +5552,7 @@ class _NewChirpHomeState extends State<NewChirpHome> {
                   .toList()
             : null,
         zone: _selectedZone,
+        backupPath: backup,
         onProgress: _reportTransferProgress,
       );
       changes = [...skippedByValidation, ...result.adjustments];
