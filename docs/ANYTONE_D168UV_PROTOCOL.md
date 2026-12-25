@@ -1,6 +1,6 @@
 # AnyTone AT-D168UV protocol notes
 
-Last updated: 2026-12-17
+Last updated: 2026-12-25
 
 ## Status
 
@@ -105,7 +105,7 @@ owner's CPS export of the same radio state.
 | 0x1C | RX group-list index |
 | 0x20 | RX color code (the TX color code is extension byte 3) |
 | 0x21 | bit 0 time slot |
-| 0x22 | bit 3 DMR CRC ignore (D168UV, QDMR) |
+| 0x22 | bit 3 DMR CRC ignore according to QDMR; the CPS changes 0x34 bit 7 instead (see below) |
 | 0x23-0x32 | name, 16 ASCII, NUL padded |
 | 0x3F | D168-only value 13 (CPS column `DisturFreq`), preserved |
 
@@ -127,6 +127,69 @@ owner's CPS export of the same radio state.
   are refused (the CPS writes the extension record, zone references or the
   TX color code for those). The first write frame that is not acknowledged
   with 06 stops the write; frames are not retried.
+
+## CPS run as an oracle (2026-12-25)
+
+The evidence above is static. Separately, the CPS v1.07 (same `D168UV.exe`,
+same SHA-256) was run under Wine against a fake radio on a pseudo-terminal:
+change a control and compare what it writes, or change bytes and see what it
+shows. This was done while developing a separate Linux codeplug editor, not
+with the NewChirp driver.
+
+That editor has written codeplugs (channels, zones, settings and a 1,655-entry
+call sign list) to a real D168UV and verified them by reading back. This says
+nothing about NewChirp's own write, or about how the radio behaves on air.
+
+- On Linux the CPS asks for XON/XOFF flow control, which removes the bytes
+  `11` and `13` from binary replies and stalls the read. It has to stay off.
+- A codeplug written over a radio backup was read by the CPS and written back:
+  channel and zone records were identical. Other areas (VFO names, scan list
+  padding, messages, hot keys, APRS and more) are tidied by the CPS, also for
+  an untouched backup.
+
+### Channel option bits
+
+Found by clicking each control of the CPS channel dialog:
+
+| Byte | Bits |
+| --- | --- |
+| 0x09 | 0x10 reverse, 0x20 PTT prohibit, 0x40 call confirmation, 0x80 talk around |
+| 0x21 | 0x02 SMS confirmation, 0x0C DMR mode (repeater, DCDM double slot, DCDM TS split, DMO/simplex), 0x10 slot suit, 0x80 work alone |
+| 0x34 | 0x01 ranging, 0x04 exclude from roaming, 0x08 data ACK disable, 0x10 auto scan, 0x20 idle TX, 0x40 compander, **0x80 DMR CRC ignore** |
+| 0x3B | 0x04 SMS forbid, 0x10 send talker alias |
+
+Changing **DMR CRC Ignore** changes byte 0x34 from `06` to `86`. Which byte the
+radio's firmware reads has not been tried.
+
+### APRS
+
+The CPS shows APRS only after Tool > Options > APRS. Offsets from `0x02501000`:
+
+| Offset | Value |
+| --- | --- |
+| 0x05 | TX delay, x20 ms |
+| 0x06, 0x07, 0x08 | sub tone (off, CTCSS, DCS), CTCSS index, DCS (2 bytes LE) |
+| 0x0A, 0x0B | manual TX interval in s; auto interval x30 s (0 = off) |
+| 0x0C | TX tone |
+| 0x0E-0x15 | fixed point 1: latitude degrees, minutes, hundredths, N/S (1 = S); longitude the same, E/W (1 = W) |
+| 0x16, 0x1C | TOCALL (6 ASCII), its SSID |
+| 0x1D, 0x23 | own call sign (6 ASCII), SSID |
+| 0x24 | signal path, up to 20 characters and NUL |
+| 0x39, 0x3A | symbol table, map icon |
+| 0x3B, 0x3C | power; prewave x10 ms |
+| 0x40 | 8 report channels, 2 bytes LE (channel index, 4002 = current) |
+| 0x50 | 8 talk groups, 4 bytes BCD |
+| 0x70, 0x79 | 8 call types (private, group, all); 8 slots (channel, 1, 2) |
+| 0x78, 0x81, 0x82 | roaming support; repeater activation delay x100 ms; display time - 3 s |
+| 0xA6 | altitude in feet, 2 bytes LE (metres are converted by the CPS) |
+| 0xAA, 0xAB | width (1 = wide), pass all |
+| 0xAC | 8 transmit frequencies, 4 bytes BCD, 10 Hz |
+| 0xCD-0x104 | fixed points 2-8, stored by column: each of the 8 position bytes as 7 consecutive values |
+
+The comment text is at `0x02501200` (ASCII, NUL terminated) and the fixed point
+names at `0x02504804`, 17 bytes apart. The fixed location beacon choice appears
+to be `0x02501477`, but the CPS showed 1 when the byte held 2: unresolved.
+Nothing in this APRS table has been tried on a radio.
 
 ## Remaining validation
 
