@@ -1864,6 +1864,13 @@ Use `python3 scripts/driver_work.py show <id>` for event history.
 - **#w-20261220-750b bug | awaiting_user | normal:** 1.0.30: GMRS Starter Library channels rejected on the 220 MHz TH-9000 (wrong band / model choice)
   Source: `mail` mailbox UID 1590
 
+## Uniden
+
+### UBCD260DN
+
+- **#w-20261225-65d3 enhancement | pending_validation | normal:** Scan bank mask in scanner settings
+  Read and write which of the ten banks are scanned (SCG) as a Scan banks settings group. Offline tests only; SCG format from the BC125AT operation specification, not yet run on a UBCD260DN.
+
 ## Unidentified
 
 ### boroad70 (BLT-12)

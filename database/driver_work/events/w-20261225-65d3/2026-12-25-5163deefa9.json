@@ -1,0 +1,9 @@
+{
+  "created_at": "2026-12-25 06:23:08",
+  "details": "",
+  "event_type": "validation",
+  "external_ref": "",
+  "item": "w-20261225-65d3",
+  "occurred_at": "2026-12-25",
+  "summary": "Read-only SCG query on a physical UBCD260DN returned SCG,0001000000 in program mode. Mask write not validated."
+}
