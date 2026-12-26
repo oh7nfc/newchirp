@@ -9,7 +9,7 @@ tags:
   - "module:main.dart"
   - "git:branch:main"
   - "git:repo:newchirp"
-timestamp: "2026-12-23T14:57:22Z"
+timestamp: "2026-12-26T14:43:03Z"
 concept_id: main/LanguageMenu
 language: dart
 ---
@@ -27,7 +27,7 @@ class _LanguageMenu
 - `build`
 
 ## Source
-Lines 9000–9050 in `main.dart`
+Lines 8998–9048 in `main.dart`
 
 ## Relationships
 

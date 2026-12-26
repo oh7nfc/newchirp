@@ -9,7 +9,7 @@ tags:
   - "module:main.dart"
   - "git:branch:main"
   - "git:repo:newchirp"
-timestamp: "2026-12-23T14:57:22Z"
+timestamp: "2026-12-26T14:43:03Z"
 concept_id: main/WelcomeAction
 language: dart
 ---
@@ -27,7 +27,7 @@ class _WelcomeAction
 - `build`
 
 ## Source
-Lines 12428–12493 in `main.dart`
+Lines 12426–12491 in `main.dart`
 
 ## Relationships
 

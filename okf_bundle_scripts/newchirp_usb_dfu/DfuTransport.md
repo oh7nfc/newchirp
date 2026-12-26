@@ -10,7 +10,7 @@ tags:
   - "module:newchirp_usb_dfu.py"
   - "git:branch:main"
   - "git:repo:newchirp"
-timestamp: "2026-12-23T13:29:19Z"
+timestamp: "2026-12-25T22:39:27Z"
 concept_id: newchirp_usb_dfu/DfuTransport
 language: python
 ---
@@ -24,7 +24,7 @@ ST DfuSe control-transfer transport for the MD-UV380 family.
 ST DfuSe control-transfer transport for the MD-UV380 family.
 
 ## Source
-Lines 275–541 in `newchirp_usb_dfu.py`
+Lines 275–551 in `newchirp_usb_dfu.py`
 
 ## Relationships
 

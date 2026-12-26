@@ -10,7 +10,7 @@ tags:
   - "module:main.dart"
   - "git:branch:main"
   - "git:repo:newchirp"
-timestamp: "2026-12-23T14:57:22Z"
+timestamp: "2026-12-26T14:43:03Z"
 concept_id: main/QuickSetField
 language: dart
 ---
@@ -43,7 +43,7 @@ Channel fields the row menu can set on every selected channel at once.
 - `scan`
 
 ## Source
-Lines 13898–13898 in `main.dart`
+Lines 13896–13896 in `main.dart`
 
 ## Relationships
 

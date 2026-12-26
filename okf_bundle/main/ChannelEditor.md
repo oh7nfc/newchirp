@@ -9,7 +9,7 @@ tags:
   - "module:main.dart"
   - "git:branch:main"
   - "git:repo:newchirp"
-timestamp: "2026-12-23T14:57:22Z"
+timestamp: "2026-12-26T14:43:03Z"
 concept_id: main/ChannelEditor
 language: dart
 ---
@@ -28,7 +28,7 @@ class _ChannelEditor
 - `choices`
 
 ## Source
-Lines 14117–14681 in `main.dart`
+Lines 14115–14679 in `main.dart`
 
 ## Relationships
 

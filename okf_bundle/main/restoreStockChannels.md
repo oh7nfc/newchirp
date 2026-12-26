@@ -10,7 +10,7 @@ tags:
   - "module:main.dart"
   - "git:branch:main"
   - "git:repo:newchirp"
-timestamp: "2026-12-23T14:57:22Z"
+timestamp: "2026-12-26T14:43:03Z"
 concept_id: main/restoreStockChannels
 language: dart
 ---
@@ -30,7 +30,7 @@ Future_restoreStockChannels_restoreStockChannels
 Loads CHIRP's stock "US FRS and GMRS Channels" list.
 
 ## Source
-Lines 3912–3912 in `main.dart`
+Lines 3910–3910 in `main.dart`
 
 ## Relationships
 

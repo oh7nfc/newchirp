@@ -10,7 +10,7 @@ tags:
   - "module:main.dart"
   - "git:branch:main"
   - "git:repo:newchirp"
-timestamp: "2026-12-23T14:57:22Z"
+timestamp: "2026-12-26T14:43:03Z"
 concept_id: main/signOutMyGmrs
 language: dart
 ---
@@ -30,7 +30,7 @@ Future_signOutMyGmrs_signOutMyGmrs
 Signs out of myGMRS.
 
 ## Source
-Lines 10981–10981 in `main.dart`
+Lines 10979–10979 in `main.dart`
 
 ## Relationships
 

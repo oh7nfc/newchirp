@@ -9,7 +9,7 @@ tags:
   - "module:main.dart"
   - "git:branch:main"
   - "git:repo:newchirp"
-timestamp: "2026-12-23T14:57:22Z"
+timestamp: "2026-12-26T14:43:03Z"
 concept_id: main/RepeaterBookDialogState
 language: dart
 ---
@@ -51,7 +51,7 @@ class _RepeaterBookDialogState
 - `resizeBy`
 
 ## Source
-Lines 10749–12390 in `main.dart`
+Lines 10747–12388 in `main.dart`
 
 ## Relationships
 

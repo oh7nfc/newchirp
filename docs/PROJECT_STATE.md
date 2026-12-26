@@ -298,6 +298,68 @@ release requirements.
   `adf144ec0da2a6449f84d4bf977776eb15af74fd9c4e7dea995827546a6cf841`,
   `23f29ddc336d6c9d31587eb733cf647054329b9eab8bfda38e1c37620706bc56`,
   and `3b75ff67b4f63aef26a80c2b2f4cb12e4e09051e08d29f381684cfdd22d04738`.
+- macOS `1.0.105` is uploaded from source commit `f9873de06` as a universal,
+  signed, notarized and stapled DMG; `/api/releases/latest?platform=macos`
+  reports it. Since 1.0.104 (offline-tested only): new experimental Baofeng
+  DM-32UV (WaveX 1.7/1.8) channel and zone driver,
+  `docs/DM32_WAVEX_PROTOCOL.md` (`w-20261226-a806`); the stock DM-32UV
+  no-answer error names it. Verification: analyzer clean; 325 Flutter and
+  1324 Python tests pass on the same code before the version bump; embedded
+  `1.0.105` / `105`; `check_bundle_drivers.py -B` ok on arm64 and x64 (103
+  NewChirp IDs, 77 vendors, 692 models); Gatekeeper accepted DMG and app;
+  notarization `1d582915-53b1-448a-a3f0-993e19b75084`; local and server
+  SHA-256 `69e97202defb266a0b39e52a007d5fc7d76862940f187a13d7fd0a370658eefb`.
+- macOS `1.0.104` is uploaded from source commit `482904e21` as a universal,
+  signed, notarized and stapled DMG; `/api/releases/latest?platform=macos`
+  reports it. Since 1.0.103 (offline-tested only): writes to live radios
+  with zones (IC-9700 bands) no longer put the old channels back while
+  reporting success (`w-20261226-f868`); new experimental Icom IC-7110 CI-V
+  driver, simulator-tested only (`w-20261226-4267`). Verification: analyzer
+  clean; 325 Flutter and 1300 Python tests pass; embedded `1.0.104` / `104`;
+  `check_bundle_drivers.py -B` ok on arm64 and x64 (102 NewChirp IDs, 77
+  vendors, 691 models); Gatekeeper accepted DMG and app; notarization
+  `58893e3f-93ca-4064-b339-00646ce6ae42`; local and server SHA-256
+  `44d5476828070a8f3c00448e571c221c293a4a97bed2f97b1bd0befc78e4f5bf`.
+- macOS `1.0.103` is uploaded from source commit `40f884b29` as a universal,
+  signed, notarized and stapled DMG; `/api/releases/latest?platform=macos`
+  reports it. Since 1.0.102 (offline-tested only): saving a channel into a
+  deleted slot no longer leaves a blank or randomly shown duplicate row
+  (UV-82, UIDs 1729/1739); the fixed banks/zones footer names the selected
+  zone's channel range (GM-30 Plus, UID 1740). Verification: analyzer clean;
+  325 Flutter and 1282 Python tests pass; embedded `1.0.103` / `103`;
+  `check_bundle_drivers.py -B` ok on arm64 and x64 (101 NewChirp IDs, 77
+  vendors, 690 models); Gatekeeper accepted DMG and app; notarization
+  `2a2a02d7-5b03-42a9-b359-377f5ffbb82d`; local and server SHA-256
+  `da6ff7d6471fd147182f801c931574cce5644e4449e8e4ac77cd3882c010dc3f`.
+- macOS `1.0.102` is uploaded from source commit `5e998f83d` as a universal,
+  signed, notarized and stapled DMG; `/api/releases/latest?platform=macos`
+  reports it. Since 1.0.101 (offline-tested only): new read-only Radtel
+  RT-1000 Pro driver (CPS V1.09); explicit 2.5/6.25/12.5 kHz steps for the
+  Retevis H777D and ten other NewChirp drivers that fell back to CHIRP's
+  5 kHz+ default (K67 Pro: 12.5 kHz only); GA-510 V2 names up to 10
+  characters; MD-UV380 DFU not-found message explains the USB cable when a
+  COM port was chosen. Verification: analyzer clean; 322 Flutter and 1282
+  Python tests pass; embedded `1.0.102` / `102`; `check_bundle_drivers.py
+  -B` ok on arm64 and x64 (101 NewChirp IDs, 77 vendors, 690 models);
+  Gatekeeper accepted DMG and app; notarization
+  `b385efd5-8c2b-429d-948d-038fe048f994` (submitted from this session; the
+  `newchirp` profile worked unsandboxed this time); local and server SHA-256
+  `7bac7261e3ba0fdb85f5bcd5cded2308f8e479ecfc390e8e35781d8e6147523b`.
+- macOS `1.0.101` is uploaded from source commit `cfc44eb2c` as a universal,
+  signed, notarized and stapled DMG; `/api/releases/latest?platform=macos`
+  reports it. Since 1.0.100 (offline-tested only unless noted): Open UV-5R
+  Mini firmware profile (hardware-confirmed on the maintainer's radio);
+  Abbree AR-8118 leaves Experimental (owner hardware confirmation, UID
+  1688); new experimental Retevis H777D / H777D PMR; Ferrite names drop
+  trailing spaces; GA-510 V2 scans the page range the radio reports and
+  relocates a missing block on write; new read-only Zastone D500.
+  Verification: analyzer clean; 322 Flutter and 1269 Python tests pass;
+  embedded `1.0.101` / `101`; `check_bundle_drivers.py -B` ok on arm64 and
+  x64 (100 NewChirp IDs, 77 vendors, 689 models); Gatekeeper accepted;
+  notarization `d61c74c9-492f-4da1-a574-75d54fa064f8` (submitted from the
+  user's Terminal: this VS Code session could not see the `newchirp`
+  notarytool profile); local and server SHA-256
+  `198e8b60833265c494635d5cbdce9b0dee4a0bd36c318e1e965ed122755f5e74`.
 - macOS `1.0.100` is uploaded from source commit `e0ddcf97a` as a universal,
   signed, notarized and stapled DMG; `/api/releases/latest?platform=macos`
   reports it. Since 1.0.99 (offline-tested only unless noted): Quansheng

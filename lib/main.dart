@@ -57,7 +57,7 @@ import 'widgets/reference_page.dart';
 
 const _menuChannel = MethodChannel('newchirp/menu');
 
-const String _newChirpVersion = '1.0.100';
+const String _newChirpVersion = '1.0.105';
 const bool _enableMyGmrsDirectory = true;
 
 /// True when a model is chosen and it exists in the loaded catalog.
@@ -3417,9 +3417,7 @@ class _NewChirpHomeState extends State<NewChirpHome> {
   }
 
   /// Sorts the channel list by memory location.
-  void _sortChannelsByLocation() {
-    _channels.sort((left, right) => left.location.compareTo(right.location));
-  }
+  void _sortChannelsByLocation() => sortChannelsByLocation(_channels);
 
   /// Drag-and-drop reorder: moves a channel in the list, and channels keep the
   /// slot numbers in their new order (zones follow). Disabled while searching.
